@@ -92,8 +92,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.local.AccountSessionEntity
@@ -117,6 +119,7 @@ import com.example.ui.theme.LocalSonoraPalette
 import com.example.ui.theme.SonoraSuccess
 import com.example.ui.theme.SonoraTextPrimary
 import com.example.ui.theme.SonoraTextSecondary
+import com.example.ui.theme.SonoraTheme
 import com.example.ui.viewmodel.UiState
 import kotlinx.coroutines.delay
 
@@ -630,9 +633,7 @@ private fun YtmHomeHeader(
     onOpenSettings: () -> Unit
 ) {
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(152.dp)
+        modifier = Modifier.fillMaxWidth()
     ) {
         Image(
             painter = painterResource(R.drawable.img_hero_listening),
@@ -642,18 +643,18 @@ private fun YtmHomeHeader(
                 ColorMatrix().apply { setToSaturation(0.0f) }
             ),
             modifier = Modifier
-                .fillMaxSize()
+                .matchParentSize()
                 .alpha(0.14f)
         )
         Box(
             modifier = Modifier
-                .fillMaxSize()
+                .matchParentSize()
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
                             Color.Black.copy(alpha = 0.25f),
                             MaterialTheme.colorScheme.background.copy(alpha = 0.72f),
-                            MaterialTheme.colorScheme.background
+                            Color.Transparent
                         )
                     )
                 )
@@ -661,10 +662,10 @@ private fun YtmHomeHeader(
 
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 18.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+                .padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -935,22 +936,55 @@ private fun YtmHomeHeader(
             Column {
                 Text(
                     text = "Inicio",
-                    style = MaterialTheme.typography.displayMedium,
+                    style = MaterialTheme.typography.displayMedium.copy(
+                        fontSize = 34.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
                     color = SonoraTextPrimary
                 )
                 Text(
                     text = if (accountSession != null) {
-                        "Hola, ${accountSession.accountName.substringBefore(" ")}"
+                        val firstName = accountSession.accountName.trim().substringBefore(" ")
+                        if (firstName.isNotEmpty()) "Hola, $firstName" else "Hola"
                     } else {
                         "Para ti"
                     },
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
                     color = SonoraTextSecondary,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("home_greeting_text")
                 )
             }
         }
+    }
+}
+
+@Preview(
+    name = "YtmHomeHeader fontScale 1.3",
+    fontScale = 1.3f,
+    showBackground = true,
+    backgroundColor = 0xFF0A0A0E
+)
+@Composable
+private fun YtmHomeHeaderLargeFontLongNamePreview() {
+    SonoraTheme {
+        YtmHomeHeader(
+            accountSession = AccountSessionEntity(
+                cookies = "preview_cookie",
+                accountName = "Maximiliano Alejandro Hernández",
+                accountHandle = "@maximiliano"
+            ),
+            accent = LocalSonoraAccent.current,
+            showProfileMenu = false,
+            onShowProfileMenu = {},
+            onOpenAuth = {},
+            onSyncLibrary = {},
+            onSignOut = {},
+            onOpenLibrary = {},
+            onOpenSpotifyImport = {},
+            onOpenSettings = {}
+        )
     }
 }
 
@@ -966,6 +1000,8 @@ private fun MoodChipsStrip(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
             .fillMaxWidth()
+            .background(Color.Transparent)
+            .padding(top = 12.dp)
             .testTag("home_mood_chips")
     ) {
         items(chips, key = { "chip_${it.title}" }) { chip ->

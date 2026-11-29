@@ -140,7 +140,6 @@ import com.example.ui.theme.SonoraTextPrimary
 import com.example.ui.theme.computeDominantTopColor
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.composed
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -428,19 +427,28 @@ fun SonoraLogoGlassBadge(modifier: Modifier = Modifier) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            Canvas(modifier = Modifier.size(16.dp)) {
-                val w = size.width
-                val h = size.height
-                val path = Path().apply {
-                    moveTo(w * 0.78f, h * 0.22f)
-                    cubicTo(w * 0.45f, h * 0.05f, w * 0.14f, h * 0.26f, w * 0.50f, h * 0.50f)
-                    cubicTo(w * 0.86f, h * 0.74f, w * 0.55f, h * 0.95f, w * 0.22f, h * 0.78f)
-                }
-                drawPath(
-                    path = path,
+            Canvas(modifier = Modifier.size(18.dp)) {
+                val minDim = size.minDimension
+                drawCircle(
                     color = accent,
-                    style = Stroke(width = w * 0.20f, cap = StrokeCap.Round)
+                    radius = minDim * 0.42f,
+                    center = center,
+                    style = Stroke(width = minDim * 0.12f)
                 )
+                val barStroke = minDim * 0.06f
+                val maxBarHeight = minDim * 0.50f
+                val barFractions = floatArrayOf(0.30f, 0.50f, 0.72f, 1.00f, 0.72f, 0.50f, 0.30f)
+                barFractions.forEachIndexed { index, frac ->
+                    val x = size.width * (0.30f + index * (0.40f / 6f))
+                    val halfHeight = (maxBarHeight * frac) / 2f
+                    drawLine(
+                        color = accent,
+                        start = Offset(x, center.y - halfHeight),
+                        end = Offset(x, center.y + halfHeight),
+                        strokeWidth = barStroke,
+                        cap = StrokeCap.Round
+                    )
+                }
             }
             Text(
                 text = "Sonora",
