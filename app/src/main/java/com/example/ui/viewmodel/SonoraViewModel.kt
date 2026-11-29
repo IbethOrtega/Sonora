@@ -17,12 +17,17 @@ import com.example.data.network.GitHubRateLimitException
 import com.example.data.network.GitHubUpdateChecker
 import com.example.data.network.InAppUpdateInstallBus
 import com.example.data.network.IntegrationsManager
+import com.example.data.network.PlaybackTestPingResult
+import com.example.data.network.PlaybackTracker
+import com.example.data.network.PlaybackTrackerDiagnostics
 import com.example.data.network.UpdateInstallBusEvent
+import com.example.data.network.YouTubeMusicClient
 import com.example.data.repository.BackupManager
 import com.example.data.repository.HomeFeedCurator
 import com.example.data.repository.MusicRepository
 import com.example.data.repository.OfflineDownloadManager
 import com.example.data.repository.QueueBuilder
+import com.example.data.repository.YouTubeSyncDiagnostics
 import com.example.model.AccentPreset
 import com.example.model.AppIconVariant
 import com.example.model.ArtistCredit
@@ -57,6 +62,7 @@ import com.example.player.PlaybackUiState
 import com.example.player.PlayerController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -65,12 +71,16 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
 sealed interface UiState<out T> {
@@ -140,6 +150,7 @@ data class TrackOptionsMetadataState(
     val artists: List<ArtistCredit> = emptyList()
 )
 
+@OptIn(FlowPreview::class)
 class SonoraViewModel(
     private val repository: MusicRepository,
     val playerController: PlayerController,
@@ -149,7 +160,8 @@ class SonoraViewModel(
     private val backupManager: BackupManager,
     private val updateChecker: GitHubUpdateChecker,
     private val localMusicRepository: LocalMusicRepository,
-    private val integrationsManager: IntegrationsManager
+    private val integrationsManager: IntegrationsManager,
+    private val playbackTracker: PlaybackTracker? = null
 ) : ViewModel() {
 
     val playbackState: StateFlow<PlaybackUiState> = playerController.state
@@ -162,7 +174,11 @@ class SonoraViewModel(
     val activeDownloads: StateFlow<Map<String, Float>> = offlineDownloadManager.activeDownloads
 
     val settings: StateFlow<SonoraSettings> = preferences.settingsFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SonoraSettings())
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000),
+            preferences.readInitialSettingsSnapshot()
+        )
 
     val localTracks: StateFlow<List<Track>> = localMusicRepository.observeLocalTracks()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -192,8 +208,11 @@ class SonoraViewModel(
     private val _homeState = MutableStateFlow<UiState<List<HomeShelf>>>(UiState.Loading)
     val homeState: StateFlow<UiState<List<HomeShelf>>> = _homeState.asStateFlow()
 
-    private val _homeChips = MutableStateFlow<List<HomeFilterChip>>(emptyList())
+    private val _homeChips = MutableStateFlow(YouTubeMusicClient.defaultHomeFilterChips(selectedTitle = "Todo"))
     val homeChips: StateFlow<List<HomeFilterChip>> = _homeChips.asStateFlow()
+
+    private val _homeFeedReady = MutableStateFlow(false)
+    val homeFeedReady: StateFlow<Boolean> = _homeFeedReady.asStateFlow()
 
     private val _isRefreshingHome = MutableStateFlow(false)
     val isRefreshingHome: StateFlow<Boolean> = _isRefreshingHome.asStateFlow()
@@ -274,9 +293,13 @@ class SonoraViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val recentTracks: StateFlow<List<Track>> = repository.observeRecentTracks()
+        .debounce(400L)
+        .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val mostPlayedTracks: StateFlow<List<Track>> = repository.observeMostPlayedTracks()
+        .debounce(400L)
+        .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val savedCollections: StateFlow<List<BrowseCard>> = repository.observeSavedCollections()
@@ -285,13 +308,20 @@ class SonoraViewModel(
     val searchHistory: StateFlow<List<String>> = repository.observeSearchHistory()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val allLikedSongs: StateFlow<List<Track>> = combine(ytLikedSongs, likedSongs) { yt, local ->
-        (yt + local).distinctBy { it.videoId }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val allLikedSongs: StateFlow<List<Track>> = repository.observeAllLikedSongs()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val likedCount: StateFlow<Int> = combine(likedSongs, ytLikedSongs) { local, yt ->
-        (local + yt).distinctBy { it.videoId }.size
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+    val likedCount: StateFlow<Int> = allLikedSongs
+        .map { it.size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    val youtubeSyncDiagnostics: StateFlow<YouTubeSyncDiagnostics> = repository.syncDiagnostics
+
+    val pendingLikeOpsCount: StateFlow<Int> = repository.pendingLikeOpsCount
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    val playbackTrackerDiagnostics: StateFlow<PlaybackTrackerDiagnostics> =
+        playbackTracker?.diagnostics ?: MutableStateFlow(PlaybackTrackerDiagnostics()).asStateFlow()
 
     private var suggestionJob: Job? = null
     private var searchJob: Job? = null
@@ -355,10 +385,57 @@ class SonoraViewModel(
         }
 
         viewModelScope.launch {
+            repository.likeQueuedNotices.collect { msg ->
+                _uiNotice.value = msg
+            }
+        }
+
+        // Exponential backoff processor for pending YT Music like/unlike operations
+        viewModelScope.launch {
+            combine(accountSession, pendingLikeOpsCount) { session, count ->
+                (session != null) to count
+            }.distinctUntilChanged().collect { (signedIn, count) ->
+                if (!signedIn || count <= 0) return@collect
+                while (accountSession.value != null) {
+                    repository.processPendingLikeOps()
+                    val nextDelay = repository.getNextPendingLikeRetryDelayMs() ?: break
+                    delay(nextDelay)
+                }
+            }
+        }
+
+        // Periodic silent YT Music history & likes sync every 15 minutes while open
+        viewModelScope.launch {
+            while (true) {
+                delay(15L * 60_000L)
+                if (accountSession.value != null) {
+                    performSilentBackgroundYtSync(refreshHomeIfUpdated = true)
+                }
+            }
+        }
+
+        // Single reveal gate for HomeScreen: waits for initial recents + chips + home feed, capped at 2s
+        viewModelScope.launch {
+            val recentsArrived = MutableStateFlow(false)
+            val recentsJob = launch {
+                repository.observeRecentTracks().first()
+                recentsArrived.value = true
+            }
+            withTimeoutOrNull(2_000L) {
+                combine(recentsArrived, _homeState) { rDone, hState ->
+                    rDone && hState !is UiState.Loading
+                }.first { it }
+            }
+            recentsJob.cancel()
+            _homeFeedReady.value = true
+        }
+
+        viewModelScope.launch {
             launch { repository.warmupResolvers() }
             val session = repository.restoreSessionOnStartup()
             if (session != null) {
                 performYouTubeSync()
+                performSilentHistoryPaginationRefresh()
             }
             loadHome()
             loadExplore()
@@ -368,20 +445,18 @@ class SonoraViewModel(
             combine(
                 repository.observeRecentTracks(),
                 repository.observeMostPlayedTracks(),
-                repository.observeLikedSongs(),
-                ytLikedSongs
-            ) { recent, mostPlayed, localLiked, ytLiked ->
-                Quad(recent, mostPlayed, localLiked, ytLiked)
+                allLikedSongs
+            ) { recent, mostPlayed, combinedLiked ->
+                Triple(recent, mostPlayed, combinedLiked)
             }
+                .debounce(400L)
                 .distinctUntilChanged { old, new ->
-                    old.first.firstOrNull()?.videoId == new.first.firstOrNull()?.videoId &&
+                    old.first.take(12).map { it.videoId } == new.first.take(12).map { it.videoId } &&
                         old.second.take(3).map { it.videoId } == new.second.take(3).map { it.videoId } &&
-                        old.third.firstOrNull()?.videoId == new.third.firstOrNull()?.videoId &&
-                        old.fourth.size == new.fourth.size &&
-                        old.fourth.firstOrNull()?.videoId == new.fourth.firstOrNull()?.videoId
+                        old.third.size == new.third.size &&
+                        old.third.firstOrNull()?.videoId == new.third.firstOrNull()?.videoId
                 }
-                .collect { (recent, mostPlayed, localLiked, ytLiked) ->
-                    val combinedLiked = (localLiked + ytLiked).distinctBy { it.videoId }
+                .collect { (recent, mostPlayed, combinedLiked) ->
                     if (recent.isNotEmpty() || mostPlayed.isNotEmpty() || combinedLiked.isNotEmpty()) {
                         refreshPersonalizedRecommendations(recent, mostPlayed, combinedLiked)
                     } else {
@@ -391,7 +466,7 @@ class SonoraViewModel(
         }
     }
 
-    private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+    private data class TripleState<A, B, C>(val first: A, val second: B, val third: C)
 
     private fun refreshPersonalizedRecommendations(
         seedTracks: List<Track>,
@@ -428,46 +503,57 @@ class SonoraViewModel(
         homeShelves: List<HomeShelf>,
         personalized: List<HomeShelf>
     ) {
-        val combinedLiked = (likedSongs.value + ytLikedSongs.value).distinctBy { it.videoId }
-        val suggested = repository.buildSuggestedSongSet(
-            homeShelves = homeShelves,
-            personalizedShelves = personalized,
-            recentTracks = recentTracks.value,
-            mostPlayedTracks = mostPlayedTracks.value,
-            likedTracks = combinedLiked,
-            refreshSeed = homeRefreshGeneration
-        )
-        if (suggested.isNotEmpty()) {
-            _suggestedSongSet.value = suggested
-        }
-        val effectiveSuggested = if (suggested.isNotEmpty()) suggested else _suggestedSongSet.value
-        val (excluded24hIds, excluded24hKeys) = repository.getExcludedLast24hForHome()
-        val claimedIds = effectiveSuggested.mapNotNull { it.videoId.takeIf(String::isNotBlank) }.toMutableSet()
-        val claimedKeys = effectiveSuggested
-            .mapNotNull { QueueBuilder.normalizeDedupeKey(it.title, it.artist).takeIf(String::isNotBlank) }
-            .toMutableSet()
+        val combinedLiked = allLikedSongs.value
+        val curRecents = recentTracks.value
+        val curMostPlayed = mostPlayedTracks.value
+        val prepared = withContext(Dispatchers.Default) {
+            val suggested = repository.buildSuggestedSongSet(
+                homeShelves = homeShelves,
+                personalizedShelves = personalized,
+                recentTracks = curRecents,
+                mostPlayedTracks = curMostPlayed,
+                likedTracks = combinedLiked,
+                refreshSeed = homeRefreshGeneration
+            )
+            val effectiveSuggested = suggested.ifEmpty { _suggestedSongSet.value }
+            val (excluded24hIds, excluded24hKeys) = repository.getExcludedLast24hForHome()
+            val claimedIds = effectiveSuggested.mapNotNull { it.videoId.takeIf(String::isNotBlank) }.toMutableSet()
+            val claimedKeys = effectiveSuggested
+                .mapNotNull { QueueBuilder.normalizeDedupeKey(it.title, it.artist).takeIf(String::isNotBlank) }
+                .toMutableSet()
 
-        val dedupedPersonalized = HomeFeedCurator.deduplicateHomeShelves(
-            shelves = personalized,
-            excluded24hIds = excluded24hIds,
-            excluded24hDedupeKeys = excluded24hKeys,
-            preClaimedIds = claimedIds,
-            preClaimedDedupeKeys = claimedKeys
-        )
-        dedupedPersonalized.flatMap { it.tracks }.forEach { t ->
-            if (t.videoId.isNotBlank()) claimedIds.add(t.videoId)
-            QueueBuilder.normalizeDedupeKey(t.title, t.artist).takeIf { it.isNotBlank() }?.let { claimedKeys.add(it) }
-        }
-        _personalizedShelves.value = dedupedPersonalized
-
-        if (homeShelves.isNotEmpty()) {
-            val dedupedHome = HomeFeedCurator.deduplicateHomeShelves(
-                shelves = homeShelves,
+            val dedupedPersonalized = HomeFeedCurator.deduplicateHomeShelves(
+                shelves = personalized,
                 excluded24hIds = excluded24hIds,
                 excluded24hDedupeKeys = excluded24hKeys,
                 preClaimedIds = claimedIds,
                 preClaimedDedupeKeys = claimedKeys
             )
+            dedupedPersonalized.flatMap { it.tracks }.forEach { t ->
+                if (t.videoId.isNotBlank()) claimedIds.add(t.videoId)
+                QueueBuilder.normalizeDedupeKey(t.title, t.artist).takeIf { it.isNotBlank() }?.let { claimedKeys.add(it) }
+            }
+
+            val dedupedHome = if (homeShelves.isNotEmpty()) {
+                HomeFeedCurator.deduplicateHomeShelves(
+                    shelves = homeShelves,
+                    excluded24hIds = excluded24hIds,
+                    excluded24hDedupeKeys = excluded24hKeys,
+                    preClaimedIds = claimedIds,
+                    preClaimedDedupeKeys = claimedKeys
+                )
+            } else {
+                null
+            }
+            Triple(suggested, dedupedPersonalized, dedupedHome)
+        }
+
+        val (suggested, dedupedPersonalized, dedupedHome) = prepared
+        if (suggested.isNotEmpty()) {
+            _suggestedSongSet.value = suggested
+        }
+        _personalizedShelves.value = dedupedPersonalized
+        if (dedupedHome != null) {
             _homeState.value = UiState.Success(dedupedHome)
         }
     }
@@ -897,9 +983,12 @@ class SonoraViewModel(
                 _ytSavedCollections.value = synced.savedCollections
                 _ytLibraryArtists.value = synced.artists
                 _ytUploadedSongs.value = synced.uploadedSongs
+                val now = System.currentTimeMillis()
+                preferences.setLastYtHistorySyncMs(now)
+                preferences.setLastYtLikesSyncMs(now)
                 val seeds = synced.historyTracks.ifEmpty { recentTracks.value }
                 val mostPlayed = mostPlayedTracks.value
-                val liked = (likedSongs.value + synced.likedSongs).distinctBy { it.videoId }
+                val liked = allLikedSongs.value.ifEmpty { synced.likedSongs }
                 if (seeds.isNotEmpty() || mostPlayed.isNotEmpty() || liked.isNotEmpty()) {
                     refreshPersonalizedRecommendations(seeds, mostPlayed, liked)
                 }
@@ -908,6 +997,33 @@ class SonoraViewModel(
                 _ytSyncError.value = err.localizedMessage ?: "No se pudo sincronizar tu cuenta de YouTube Music."
             }
         _isSyncingYt.value = false
+    }
+
+    private suspend fun performSilentHistoryPaginationRefresh() {
+        repository.syncYouTubeHistoryOnly(maxPages = 3).onSuccess { res ->
+            preferences.setLastYtHistorySyncMs(res.syncedAtMs)
+        }
+    }
+
+    private suspend fun performSilentBackgroundYtSync(refreshHomeIfUpdated: Boolean) {
+        if (accountSession.value == null) return
+        val historyRes = repository.syncYouTubeHistoryOnly(maxPages = 3)
+        historyRes.onSuccess { res ->
+            preferences.setLastYtHistorySyncMs(res.syncedAtMs)
+            if (refreshHomeIfUpdated && res.insertedOrUpdatedCount > 0 && rawHomeShelves.isNotEmpty()) {
+                repository.getHomeFeed(selectedHomeChip, forceRefresh = true).onSuccess { (shelves, chips) ->
+                    lastHomeLoadedAtMs = System.currentTimeMillis()
+                    rawHomeShelves = shelves
+                    if (chips.isNotEmpty() && chips != _homeChips.value) {
+                        _homeChips.value = chips
+                    }
+                    applyHomeCrossSectionDeduplication(shelves, rawPersonalizedShelves)
+                }
+            }
+        }
+        repository.syncYouTubeLikesOnly().onSuccess {
+            preferences.setLastYtLikesSyncMs(System.currentTimeMillis())
+        }
     }
 
     fun syncYouTubeLibrary() {
@@ -955,6 +1071,16 @@ class SonoraViewModel(
 
     fun onAppForegrounded() {
         val now = System.currentTimeMillis()
+        if (accountSession.value != null) {
+            viewModelScope.launch {
+                val lastHistory = preferences.getLastYtHistorySyncMs()
+                if (now - lastHistory >= 15L * 60_000L || lastHistory == 0L) {
+                    performSilentBackgroundYtSync(refreshHomeIfUpdated = true)
+                } else {
+                    repository.processPendingLikeOps(includeExhausted = true)
+                }
+            }
+        }
         if (lastHomeLoadedAtMs > 0L && (now - lastHomeLoadedAtMs >= 30L * 60_000L || repository.isHomeFeedCacheStale(now))) {
             refreshHomeFeed(silent = true)
         }
@@ -971,7 +1097,9 @@ class SonoraViewModel(
                 .onSuccess { (shelves, chips) ->
                     lastHomeLoadedAtMs = System.currentTimeMillis()
                     rawHomeShelves = shelves
-                    _homeChips.value = chips
+                    if (chips.isNotEmpty() && chips != _homeChips.value) {
+                        _homeChips.value = chips
+                    }
                     applyHomeCrossSectionDeduplication(shelves, rawPersonalizedShelves)
                 }
                 .onFailure { err ->
@@ -1036,7 +1164,7 @@ class SonoraViewModel(
                     .onSuccess { (shelves, chips) ->
                         lastHomeLoadedAtMs = System.currentTimeMillis()
                         rawHomeShelves = shelves
-                        if (chips.isNotEmpty()) {
+                        if (chips.isNotEmpty() && chips != _homeChips.value) {
                             _homeChips.value = chips
                         }
                         val recs = if (recentTracks.value.isNotEmpty() || mostPlayedTracks.value.isNotEmpty() || combinedLiked.isNotEmpty()) {
@@ -1514,6 +1642,24 @@ class SonoraViewModel(
         viewModelScope.launch { preferences.setLiquidGlassEnabled(enabled) }
     }
 
+    fun setYtHistoryTrackingEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferences.setYtHistoryTrackingEnabled(enabled) }
+    }
+
+    suspend fun sendTestPlaybackPing(): PlaybackTestPingResult {
+        val tracker = playbackTracker
+            ?: return PlaybackTestPingResult(false, "PlaybackTracker no está inicializado.")
+        val current = playbackState.value.currentTrack
+            ?: return PlaybackTestPingResult(false, "Reproduce una canción primero para probar.")
+        return tracker.sendTestPing(current)
+    }
+
+    fun syncYouTubeHistoryAndLikesNow() {
+        viewModelScope.launch {
+            performSilentBackgroundYtSync(refreshHomeIfUpdated = true)
+        }
+    }
+
     fun setSleepTimer(minutes: Int?) {
         playerController.setSleepTimer(minutes)
     }
@@ -1690,7 +1836,8 @@ class SonoraViewModel(
         private val backupManager: BackupManager,
         private val updateChecker: GitHubUpdateChecker,
         private val localMusicRepository: LocalMusicRepository,
-        private val integrationsManager: IntegrationsManager
+        private val integrationsManager: IntegrationsManager,
+        private val playbackTracker: PlaybackTracker? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -1703,7 +1850,8 @@ class SonoraViewModel(
                 backupManager = backupManager,
                 updateChecker = updateChecker,
                 localMusicRepository = localMusicRepository,
-                integrationsManager = integrationsManager
+                integrationsManager = integrationsManager,
+                playbackTracker = playbackTracker
             ) as T
         }
     }

@@ -1,11 +1,18 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -28,6 +35,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -64,7 +72,9 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -72,6 +82,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -107,6 +118,7 @@ import com.example.ui.theme.SonoraSuccess
 import com.example.ui.theme.SonoraTextPrimary
 import com.example.ui.theme.SonoraTextSecondary
 import com.example.ui.viewmodel.UiState
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -123,6 +135,7 @@ fun HomeScreen(
     playbackState: PlaybackUiState,
     djLiveState: DjLiveState,
     autoMixEnabled: Boolean,
+    isHomeFeedReady: Boolean = true,
     isRefreshing: Boolean,
     bottomContentPadding: Dp,
     onRefresh: () -> Unit,
@@ -148,27 +161,68 @@ fun HomeScreen(
     val accent = LocalSonoraAccent.current
     val accentSecondary = LocalSonoraAccentSecondary.current
     val pullState = rememberPullToRefreshState()
+    val listState = rememberLazyListState()
     var showProfileMenu by remember { mutableStateOf(false) }
 
     val activeChips = remember(homeChips) {
         homeChips.ifEmpty { YouTubeMusicClient.defaultHomeFilterChips(selectedTitle = "Todo") }
     }
-    val alreadyShownVideoIds = remember(suggestedSongSet, personalizedShelves, homeState) {
+
+    var cachedSuccessShelves by remember { mutableStateOf<List<HomeShelf>>(emptyList()) }
+    LaunchedEffect(homeState) {
+        val loaded = (homeState as? UiState.Success)?.data
+        if (loaded != null) {
+            cachedSuccessShelves = loaded
+        }
+    }
+    val rawHomeShelves = (homeState as? UiState.Success)?.data ?: cachedSuccessShelves
+
+    val alreadyShownVideoIds = remember(suggestedSongSet, personalizedShelves, rawHomeShelves) {
         buildSet {
             suggestedSongSet.forEach { add(it.videoId) }
             personalizedShelves.flatMap { it.tracks }.forEach { add(it.videoId) }
-            (homeState as? UiState.Success)?.data?.flatMap { it.tracks }?.forEach { add(it.videoId) }
+            rawHomeShelves.flatMap { it.tracks }.forEach { add(it.videoId) }
         }
     }
-    val uniqueRecentTracks = remember(recentTracks, alreadyShownVideoIds) {
+    val rawUniqueRecentTracks = remember(recentTracks, alreadyShownVideoIds) {
         recentTracks.filter { it.videoId !in alreadyShownVideoIds }
     }
-    val recentClaimedIds = remember(uniqueRecentTracks, alreadyShownVideoIds) {
-        alreadyShownVideoIds + uniqueRecentTracks.take(12).map { it.videoId }
+    val recentClaimedIds = remember(rawUniqueRecentTracks, alreadyShownVideoIds) {
+        alreadyShownVideoIds + rawUniqueRecentTracks.take(12).map { it.videoId }
     }
-    val uniqueMostPlayed = remember(mostPlayedTracks, recentClaimedIds) {
+    val rawUniqueMostPlayed = remember(mostPlayedTracks, recentClaimedIds) {
         mostPlayedTracks.filter { it.videoId !in recentClaimedIds }
     }
+
+    // Throttle visible shelf updates to max 1 visual refresh every 2 seconds per shelf.
+    val uniqueRecentTracks = rememberThrottledShelfState(
+        value = rawUniqueRecentTracks,
+        isEmptyValue = { it.isEmpty() }
+    )
+    val throttledSuggested = rememberThrottledShelfState(
+        value = suggestedSongSet,
+        isEmptyValue = { it.isEmpty() }
+    )
+    val throttledPersonalized = rememberThrottledShelfState(
+        value = personalizedShelves,
+        isEmptyValue = { it.isEmpty() }
+    )
+    val throttledHomeShelves = rememberThrottledShelfState(
+        value = rawHomeShelves,
+        isEmptyValue = { it.isEmpty() }
+    )
+    val uniqueMostPlayed = rememberThrottledShelfState(
+        value = rawUniqueMostPlayed,
+        isEmptyValue = { it.isEmpty() }
+    )
+    val feedRevealAlpha by animateFloatAsState(
+        targetValue = if (isHomeFeedReady) 1f else 0f,
+        animationSpec = tween(durationMillis = 400),
+        label = "home_feed_reveal_alpha"
+    )
+    val itemFadeInSpec = tween<Float>(durationMillis = 300)
+    val itemFadeOutSpec = tween<Float>(durationMillis = 200)
+    val itemPlacementSpec = spring<androidx.compose.ui.unit.IntOffset>(stiffness = Spring.StiffnessMediumLow)
 
     PullToRefreshBox(
         isRefreshing = isRefreshing,
@@ -190,13 +244,14 @@ fun HomeScreen(
         }
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("home_screen"),
             contentPadding = PaddingValues(bottom = bottomContentPadding)
         ) {
             // 1. Apple Music-inspired Clean Bold Header & Profile Popover
-            item {
+            item(key = "home_header", contentType = "header") {
                 YtmHomeHeader(
                     accountSession = accountSession,
                     accent = accent,
@@ -212,7 +267,7 @@ fun HomeScreen(
             }
 
             // 2. Mood & Activity Filter Chips Strip
-            item {
+            item(key = "home_chips", contentType = "chips") {
                 MoodChipsStrip(
                     chips = activeChips,
                     accent = accent,
@@ -222,7 +277,7 @@ fun HomeScreen(
             }
 
             // 2b. "Tus Me gusta" quick-access card
-            item {
+            item(key = "home_liked_card", contentType = "liked_card") {
                 LikedSongsQuickAccessCard(
                     likedCount = likedCount,
                     accent = accent,
@@ -231,218 +286,331 @@ fun HomeScreen(
                 Spacer(Modifier.height(14.dp))
             }
 
-            // 3. "Volver a escuchar" (Listen Again) clean square tiles (deduped from Quick Picks / Personalized)
-            if (uniqueRecentTracks.isNotEmpty()) {
-                item {
-                    SectionTitleHeader(
-                        eyebrow = "TU HISTORIAL",
-                        title = "Volver a escuchar",
-                        accent = accent
+            if (!isHomeFeedReady) {
+                item(key = "home_initial_skeleton", contentType = "skeleton") {
+                    HomeFeedSkeletonPlaceholder(
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = itemFadeInSpec,
+                            fadeOutSpec = itemFadeOutSpec,
+                            placementSpec = itemPlacementSpec
+                        )
                     )
-                    Spacer(Modifier.height(10.dp))
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(uniqueRecentTracks.take(12), key = { "recent_${it.videoId}" }) { track ->
-                            ListenAgainTile(
-                                track = track,
-                                isPlayingCurrent = playbackState.currentTrack?.videoId == track.videoId,
+                }
+            } else {
+                // 3. "Volver a escuchar" (Listen Again) clean square tiles (deduped from Quick Picks / Personalized)
+                if (uniqueRecentTracks.isNotEmpty()) {
+                    item(key = "home_listen_again", contentType = "listen_again") {
+                        Column(
+                            modifier = Modifier
+                                .alpha(feedRevealAlpha)
+                                .heightIn(min = 196.dp)
+                                .animateItem(
+                                    fadeInSpec = itemFadeInSpec,
+                                    fadeOutSpec = itemFadeOutSpec,
+                                    placementSpec = itemPlacementSpec
+                                )
+                        ) {
+                            SectionTitleHeader(
+                                eyebrow = "TU HISTORIAL",
+                                title = "Volver a escuchar",
+                                accent = accent
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                items(uniqueRecentTracks.take(12), key = { "recent_${it.videoId}" }) { track ->
+                                    ListenAgainTile(
+                                        track = track,
+                                        isPlayingCurrent = playbackState.currentTrack?.videoId == track.videoId,
+                                        accent = accent,
+                                        onClick = { onPlayTrack(track, uniqueRecentTracks) },
+                                        modifier = Modifier.animateItem(
+                                            fadeInSpec = itemFadeInSpec,
+                                            fadeOutSpec = itemFadeOutSpec,
+                                            placementSpec = itemPlacementSpec
+                                        )
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(18.dp))
+                        }
+                    }
+                }
+
+                // 4. "Selección rápida" (Quick Picks) — YTM 4-row swipeable horizontal columns
+                if (throttledSuggested.isNotEmpty()) {
+                    item(key = "home_quick_picks", contentType = "quick_picks") {
+                        Column(
+                            modifier = Modifier
+                                .alpha(feedRevealAlpha)
+                                .heightIn(min = 240.dp)
+                                .animateItem(
+                                    fadeInSpec = itemFadeInSpec,
+                                    fadeOutSpec = itemFadeOutSpec,
+                                    placementSpec = itemPlacementSpec
+                                )
+                        ) {
+                            QuickPicksSection(
+                                tracks = throttledSuggested,
+                                playbackState = playbackState,
                                 accent = accent,
-                                onClick = { onPlayTrack(track, uniqueRecentTracks) }
+                                autoMixEnabled = autoMixEnabled,
+                                isRefreshing = isRefreshing,
+                                onRefresh = onRefresh,
+                                onPlayTrack = onPlayTrack,
+                                onPlayAll = onPlayAll,
+                                onPlayAutoMixSet = onPlayAutoMixSet,
+                                onTrackMore = onTrackMore
+                            )
+                            Spacer(Modifier.height(16.dp))
+                        }
+                    }
+                }
+
+                // 5. "Para ti hoy" Featured Hero Carousel
+                val heroCards = throttledHomeShelves
+                    .flatMap { it.items }
+                    .take(5)
+                if (throttledSuggested.isNotEmpty() || heroCards.isNotEmpty()) {
+                    item(key = "home_para_ti_carousel", contentType = "hero_carousel") {
+                        Column(
+                            modifier = Modifier
+                                .alpha(feedRevealAlpha)
+                                .heightIn(min = 300.dp)
+                                .animateItem(
+                                    fadeInSpec = itemFadeInSpec,
+                                    fadeOutSpec = itemFadeOutSpec,
+                                    placementSpec = itemPlacementSpec
+                                )
+                        ) {
+                            ParaTiCarousel(
+                                suggestedSongSet = throttledSuggested,
+                                heroCards = heroCards,
+                                accent = accent,
+                                accentSecondary = accentSecondary,
+                                onPlayAutoMixSet = onPlayAutoMixSet,
+                                onOpenCard = onOpenCard
+                            )
+                            Spacer(Modifier.height(12.dp))
+                        }
+                    }
+                }
+
+                // 6. Compact Sonora DJ Live Interactive Card
+                item(key = "home_dj_live", contentType = "dj_live") {
+                    Column(
+                        modifier = Modifier
+                            .alpha(feedRevealAlpha)
+                            .animateItem(
+                                fadeInSpec = itemFadeInSpec,
+                                fadeOutSpec = itemFadeOutSpec,
+                                placementSpec = itemPlacementSpec
+                            )
+                    ) {
+                        DjLiveHomeCard(
+                            djLiveState = djLiveState,
+                            accent = accent,
+                            onStartDjLive = onStartDjLive,
+                            onOpenVoiceDj = onOpenVoiceDj,
+                            onSwitchDjVibe = onSwitchDjVibe,
+                            onStopDjLive = onStopDjLive
+                        )
+                        Spacer(Modifier.height(10.dp))
+                    }
+                }
+
+                // 7. Personalized & YTM Home Shelves
+                if (throttledPersonalized.isNotEmpty()) {
+                    items(
+                        items = throttledPersonalized.mapIndexed { idx, shelf -> idx to shelf },
+                        key = { (idx, shelf) -> "personalized_${idx}_${shelf.title}" },
+                        contentType = { (_, shelf) -> if (shelf.title == "Mixes para ti") "mixes_shelf" else "ytm_shelf" }
+                    ) { (_, shelf) ->
+                        Box(
+                            modifier = Modifier
+                                .alpha(feedRevealAlpha)
+                                .animateItem(
+                                    fadeInSpec = itemFadeInSpec,
+                                    fadeOutSpec = itemFadeOutSpec,
+                                    placementSpec = itemPlacementSpec
+                                )
+                        ) {
+                            if (shelf.title == "Mixes para ti" && shelf.tracks.isNotEmpty()) {
+                                MixesParaTiShelf(
+                                    shelf = shelf,
+                                    accent = accent,
+                                    onPlayMix = { track -> onPlayTrack(track, emptyList()) }
+                                )
+                            } else {
+                                YtmShelfBlock(
+                                    shelf = shelf,
+                                    playbackState = playbackState,
+                                    accent = accent,
+                                    onPlayTrack = onPlayTrack,
+                                    onOpenCard = onOpenCard,
+                                    onTrackMore = onTrackMore
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (homeState is UiState.Error && throttledHomeShelves.isEmpty()) {
+                    item(key = "home_error_state", contentType = "error") {
+                        ErrorStateGlass(
+                            message = homeState.message,
+                            onRetry = onRetry,
+                            modifier = Modifier
+                                .alpha(feedRevealAlpha)
+                                .animateItem(
+                                    fadeInSpec = itemFadeInSpec,
+                                    fadeOutSpec = itemFadeOutSpec,
+                                    placementSpec = itemPlacementSpec
+                                )
+                        )
+                    }
+                } else if (throttledHomeShelves.isEmpty() && homeState is UiState.Loading) {
+                    item(key = "home_loading_skeleton", contentType = "skeleton") {
+                        HomeFeedSkeletonPlaceholder(
+                            modifier = Modifier
+                                .alpha(feedRevealAlpha)
+                                .animateItem(
+                                    fadeInSpec = itemFadeInSpec,
+                                    fadeOutSpec = itemFadeOutSpec,
+                                    placementSpec = itemPlacementSpec
+                                )
+                        )
+                    }
+                } else if (throttledHomeShelves.isNotEmpty()) {
+                    items(
+                        items = throttledHomeShelves.mapIndexed { idx, shelf -> idx to shelf },
+                        key = { (idx, shelf) -> "ytm_${idx}_${shelf.title}" },
+                        contentType = { "ytm_shelf" }
+                    ) { (_, shelf) ->
+                        Box(
+                            modifier = Modifier
+                                .alpha(feedRevealAlpha)
+                                .animateItem(
+                                    fadeInSpec = itemFadeInSpec,
+                                    fadeOutSpec = itemFadeOutSpec,
+                                    placementSpec = itemPlacementSpec
+                                )
+                        ) {
+                            YtmShelfBlock(
+                                shelf = shelf,
+                                playbackState = playbackState,
+                                accent = accent,
+                                onPlayTrack = onPlayTrack,
+                                onOpenCard = onOpenCard,
+                                onTrackMore = onTrackMore
                             )
                         }
                     }
-                    Spacer(Modifier.height(18.dp))
                 }
-            }
 
-            // 4. "Selección rápida" (Quick Picks) — YTM 4-row swipeable horizontal columns
-            if (suggestedSongSet.isNotEmpty()) {
-                item {
-                    QuickPicksSection(
-                        tracks = suggestedSongSet,
-                        playbackState = playbackState,
-                        accent = accent,
-                        autoMixEnabled = autoMixEnabled,
-                        isRefreshing = isRefreshing,
-                        onRefresh = onRefresh,
-                        onPlayTrack = onPlayTrack,
-                        onPlayAll = onPlayAll,
-                        onPlayAutoMixSet = onPlayAutoMixSet,
-                        onTrackMore = onTrackMore
-                    )
-                    Spacer(Modifier.height(16.dp))
-                }
-            }
-
-            // 5. "Para ti hoy" Featured Hero Carousel
-            val heroCards = (homeState as? UiState.Success)?.data
-                ?.flatMap { it.items }
-                ?.take(5)
-                .orEmpty()
-            if (suggestedSongSet.isNotEmpty() || heroCards.isNotEmpty()) {
-                item {
-                    ParaTiCarousel(
-                        suggestedSongSet = suggestedSongSet,
-                        heroCards = heroCards,
-                        accent = accent,
-                        accentSecondary = accentSecondary,
-                        onPlayAutoMixSet = onPlayAutoMixSet,
-                        onOpenCard = onOpenCard
-                    )
-                    Spacer(Modifier.height(12.dp))
-                }
-            }
-
-            // 6. Compact Sonora DJ Live Interactive Card
-            item {
-                DjLiveHomeCard(
-                    djLiveState = djLiveState,
-                    accent = accent,
-                    onStartDjLive = onStartDjLive,
-                    onOpenVoiceDj = onOpenVoiceDj,
-                    onSwitchDjVibe = onSwitchDjVibe,
-                    onStopDjLive = onStopDjLive
-                )
-                Spacer(Modifier.height(10.dp))
-            }
-
-            // 7. Personalized & YTM Home Shelves
-            if (personalizedShelves.isNotEmpty()) {
-                items(
-                    items = personalizedShelves.mapIndexed { idx, shelf -> idx to shelf },
-                    key = { (idx, shelf) -> "personalized_${idx}_${shelf.title}" }
-                ) { (_, shelf) ->
-                    if (shelf.title == "Mixes para ti" && shelf.tracks.isNotEmpty()) {
-                        MixesParaTiShelf(
-                            shelf = shelf,
-                            accent = accent,
-                            onPlayMix = { track -> onPlayTrack(track, emptyList()) }
-                        )
-                    } else {
-                        YtmShelfBlock(
-                            shelf = shelf,
-                            playbackState = playbackState,
-                            accent = accent,
-                            onPlayTrack = onPlayTrack,
-                            onOpenCard = onOpenCard,
-                            onTrackMore = onTrackMore
-                        )
-                    }
-                }
-            }
-
-            when (homeState) {
-                is UiState.Loading -> {
-                    item {
-                        Box(
+                // 8. Synced YTM Playlists
+                if (accountSession != null && ytPlaylists.isNotEmpty()) {
+                    item(key = "home_yt_playlists", contentType = "yt_playlists") {
+                        Column(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 56.dp),
-                            contentAlignment = Alignment.Center
+                                .alpha(feedRevealAlpha)
+                                .heightIn(min = 180.dp)
+                                .animateItem(
+                                    fadeInSpec = itemFadeInSpec,
+                                    fadeOutSpec = itemFadeOutSpec,
+                                    placementSpec = itemPlacementSpec
+                                )
                         ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                CircularProgressIndicator(color = accent)
-                                Spacer(Modifier.height(14.dp))
-                                Text(
-                                    text = "Cargando tu feed de YouTube Music...",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = SonoraTextSecondary
-                                )
+                            Spacer(Modifier.height(6.dp))
+                            SectionTitleHeader(
+                                eyebrow = "TU CUENTA DE YOUTUBE MUSIC",
+                                title = "Tus playlists sincronizadas",
+                                accent = accent
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                items(ytPlaylists.take(12), key = { "home_ytpl_${it.id}" }) { card ->
+                                    BrowseCardItem(
+                                        card = card,
+                                        onClick = { onOpenCard(card) },
+                                        modifier = Modifier.animateItem(
+                                            fadeInSpec = itemFadeInSpec,
+                                            fadeOutSpec = itemFadeOutSpec,
+                                            placementSpec = itemPlacementSpec
+                                        )
+                                    )
+                                }
                             }
+                            Spacer(Modifier.height(14.dp))
                         }
                     }
                 }
 
-                is UiState.Error -> {
-                    item {
-                        ErrorStateGlass(
-                            message = homeState.message,
-                            onRetry = onRetry
-                        )
-                    }
-                }
-
-                is UiState.Success -> {
-                    val shelves = homeState.data
-                    items(
-                        items = shelves.mapIndexed { idx, shelf -> idx to shelf },
-                        key = { (idx, shelf) -> "ytm_${idx}_${shelf.title}" }
-                    ) { (_, shelf) ->
-                        YtmShelfBlock(
-                            shelf = shelf,
-                            playbackState = playbackState,
-                            accent = accent,
-                            onPlayTrack = onPlayTrack,
-                            onOpenCard = onOpenCard,
-                            onTrackMore = onTrackMore
-                        )
-                    }
-                }
-            }
-
-            // 8. Synced YTM Playlists
-            if (accountSession != null && ytPlaylists.isNotEmpty()) {
-                item {
-                    Spacer(Modifier.height(6.dp))
-                    SectionTitleHeader(
-                        eyebrow = "TU CUENTA DE YOUTUBE MUSIC",
-                        title = "Tus playlists sincronizadas",
-                        accent = accent
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(ytPlaylists.take(12), key = { "home_ytpl_${it.id}" }) { card ->
-                            BrowseCardItem(card = card, onClick = { onOpenCard(card) })
+                // 9. Most Played Summary (excluding tracks already featured above)
+                if (uniqueMostPlayed.isNotEmpty()) {
+                    item(key = "home_most_played", contentType = "most_played") {
+                        Column(
+                            modifier = Modifier
+                                .alpha(feedRevealAlpha)
+                                .animateItem(
+                                    fadeInSpec = itemFadeInSpec,
+                                    fadeOutSpec = itemFadeOutSpec,
+                                    placementSpec = itemPlacementSpec
+                                )
+                        ) {
+                            Spacer(Modifier.height(4.dp))
+                            SectionTitleHeader(
+                                eyebrow = "TU RESUMEN PERSONAL",
+                                title = "Tus más escuchadas",
+                                accent = accent
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            GlassCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
+                                    .testTag("home_most_played_card"),
+                                shape = RoundedCornerShape(18.dp)
+                            ) {
+                                val topSix = uniqueMostPlayed.take(6)
+                                Column(modifier = Modifier.padding(6.dp)) {
+                                    topSix.forEachIndexed { idx, track ->
+                                        TrackRowItem(
+                                            track = track,
+                                            isPlayingCurrent = playbackState.currentTrack?.videoId == track.videoId,
+                                            isActuallyPlaying = playbackState.isPlaying,
+                                            showDivider = idx < topSix.lastIndex,
+                                            onClick = { onPlayTrack(track, uniqueMostPlayed) },
+                                            onMoreClick = { onTrackMore(track) }
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(14.dp))
                         }
                     }
-                    Spacer(Modifier.height(14.dp))
                 }
-            }
 
-            // 9. Most Played Summary (excluding tracks already featured above)
-            if (uniqueMostPlayed.isNotEmpty()) {
-                item {
-                    Spacer(Modifier.height(4.dp))
-                    SectionTitleHeader(
-                        eyebrow = "TU RESUMEN PERSONAL",
-                        title = "Tus más escuchadas",
-                        accent = accent
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    GlassCard(
+                // 10. Spotify Import Banner placed below primary music discovery
+                item(key = "home_spotify_banner", contentType = "spotify_banner") {
+                    Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .testTag("home_most_played_card"),
-                        shape = RoundedCornerShape(18.dp)
+                            .alpha(feedRevealAlpha)
+                            .animateItem(
+                                fadeInSpec = itemFadeInSpec,
+                                fadeOutSpec = itemFadeOutSpec,
+                                placementSpec = itemPlacementSpec
+                            )
                     ) {
-                        val topSix = uniqueMostPlayed.take(6)
-                        Column(modifier = Modifier.padding(6.dp)) {
-                            topSix.forEachIndexed { idx, track ->
-                                TrackRowItem(
-                                    track = track,
-                                    isPlayingCurrent = playbackState.currentTrack?.videoId == track.videoId,
-                                    isActuallyPlaying = playbackState.isPlaying,
-                                    showDivider = idx < topSix.lastIndex,
-                                    onClick = { onPlayTrack(track, uniqueMostPlayed) },
-                                    onMoreClick = { onTrackMore(track) }
-                                )
-                            }
-                        }
+                        SpotifyImportHomeBanner(onOpenSpotifyImport = onOpenSpotifyImport)
+                        Spacer(Modifier.height(10.dp))
                     }
-                    Spacer(Modifier.height(14.dp))
                 }
-            }
-
-            // 10. Spotify Import Banner placed below primary music discovery
-            item {
-                SpotifyImportHomeBanner(onOpenSpotifyImport = onOpenSpotifyImport)
-                Spacer(Modifier.height(10.dp))
             }
         }
     }
@@ -859,10 +1027,11 @@ private fun ListenAgainTile(
     track: Track,
     isPlayingCurrent: Boolean,
     accent: Color,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Column(
-        modifier = Modifier
+        modifier = modifier
             .width(142.dp)
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
@@ -1013,13 +1182,20 @@ private fun QuickPicksSection(
             }
 
             Spacer(Modifier.height(8.dp))
-            YtmMultiColumnTrackPager(
-                tracks = tracks,
-                playbackState = playbackState,
-                accent = accent,
-                onPlayTrack = { track -> onPlayTrack(track, tracks) },
-                onTrackMore = onTrackMore
-            )
+            AnimatedContent(
+                targetState = tracks.take(16),
+                transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(300)) },
+                contentKey = { list -> list.joinToString(",") { it.videoId } },
+                label = "quick_picks_content"
+            ) { currentTracks ->
+                YtmMultiColumnTrackPager(
+                    tracks = currentTracks,
+                    playbackState = playbackState,
+                    accent = accent,
+                    onPlayTrack = { track -> onPlayTrack(track, currentTracks) },
+                    onTrackMore = onTrackMore
+                )
+            }
         }
     }
 }
@@ -1472,7 +1648,11 @@ private fun YtmShelfBlock(
     onOpenCard: (BrowseCard) -> Unit,
     onTrackMore: (Track) -> Unit
 ) {
-    Column(modifier = Modifier.padding(vertical = 10.dp)) {
+    Column(
+        modifier = Modifier
+            .padding(vertical = 10.dp)
+            .heightIn(min = 180.dp)
+    ) {
         SectionTitleHeader(
             eyebrow = shelf.subtitle,
             title = shelf.title,
@@ -1487,25 +1667,32 @@ private fun YtmShelfBlock(
                     .padding(horizontal = 14.dp),
                 shape = RoundedCornerShape(20.dp)
             ) {
-                Box(modifier = Modifier.padding(vertical = 6.dp)) {
-                    if (shelf.tracks.size >= 5 || shelf.isQuickPicks) {
-                        YtmMultiColumnTrackPager(
-                            tracks = shelf.tracks.take(16),
-                            playbackState = playbackState,
-                            onPlayTrack = { track -> onPlayTrack(track, shelf.tracks) },
-                            onTrackMore = onTrackMore
-                        )
-                    } else {
-                        Column(modifier = Modifier.padding(horizontal = 4.dp)) {
-                            shelf.tracks.forEachIndexed { idx, track ->
-                                TrackRowItem(
-                                    track = track,
-                                    isPlayingCurrent = playbackState.currentTrack?.videoId == track.videoId,
-                                    isActuallyPlaying = playbackState.isPlaying,
-                                    showDivider = idx < shelf.tracks.lastIndex,
-                                    onClick = { onPlayTrack(track, shelf.tracks) },
-                                    onMoreClick = { onTrackMore(track) }
-                                )
+                AnimatedContent(
+                    targetState = shelf.tracks.take(16),
+                    transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(300)) },
+                    contentKey = { list -> list.joinToString(",") { it.videoId } },
+                    label = "shelf_tracks_${shelf.title}"
+                ) { displayTracks ->
+                    Box(modifier = Modifier.padding(vertical = 6.dp)) {
+                        if (displayTracks.size >= 5 || shelf.isQuickPicks) {
+                            YtmMultiColumnTrackPager(
+                                tracks = displayTracks,
+                                playbackState = playbackState,
+                                onPlayTrack = { track -> onPlayTrack(track, shelf.tracks) },
+                                onTrackMore = onTrackMore
+                            )
+                        } else {
+                            Column(modifier = Modifier.padding(horizontal = 4.dp)) {
+                                displayTracks.forEachIndexed { idx, track ->
+                                    TrackRowItem(
+                                        track = track,
+                                        isPlayingCurrent = playbackState.currentTrack?.videoId == track.videoId,
+                                        isActuallyPlaying = playbackState.isPlaying,
+                                        showDivider = idx < displayTracks.lastIndex,
+                                        onClick = { onPlayTrack(track, shelf.tracks) },
+                                        onMoreClick = { onTrackMore(track) }
+                                    )
+                                }
                             }
                         }
                     }
@@ -1522,7 +1709,12 @@ private fun YtmShelfBlock(
                 items(shelf.items, key = { "${shelf.title}_${it.id}" }) { card ->
                     BrowseCardItem(
                         card = card,
-                        onClick = { onOpenCard(card) }
+                        onClick = { onOpenCard(card) },
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = tween(300),
+                            fadeOutSpec = tween(200),
+                            placementSpec = spring(stiffness = Spring.StiffnessMediumLow)
+                        )
                     )
                 }
             }
@@ -1570,3 +1762,157 @@ private fun SpotifyImportHomeBanner(
         }
     }
 }
+
+@Composable
+private fun <T> rememberThrottledShelfState(
+    value: T,
+    minIntervalMs: Long = 2000L,
+    isEmptyValue: (T) -> Boolean
+): T {
+    var displayed by remember { mutableStateOf(value) }
+    var lastCommitMs by remember { mutableLongStateOf(0L) }
+
+    LaunchedEffect(value) {
+        if (displayed == value) return@LaunchedEffect
+        val now = System.currentTimeMillis()
+        // Commit immediately on initial non-empty reveal, otherwise coalesce to max 1 update / 2 s.
+        val isInitialReveal = isEmptyValue(displayed) && !isEmptyValue(value)
+        val elapsed = now - lastCommitMs
+        if (isInitialReveal || lastCommitMs == 0L || elapsed >= minIntervalMs) {
+            displayed = value
+            lastCommitMs = now
+        } else {
+            delay((minIntervalMs - elapsed).coerceAtLeast(16L))
+            displayed = value
+            lastCommitMs = System.currentTimeMillis()
+        }
+    }
+    return displayed
+}
+
+@Composable
+private fun HomeFeedSkeletonPlaceholder(modifier: Modifier = Modifier) {
+    val palette = LocalSonoraPalette.current
+    val transition = rememberInfiniteTransition(label = "home_skeleton_shimmer")
+    val shift by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 900f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1250, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "shimmer_shift"
+    )
+    val shimmerBrush = Brush.linearGradient(
+        colors = listOf(
+            palette.surface.copy(alpha = 0.65f),
+            Color.White.copy(alpha = 0.11f),
+            palette.surface.copy(alpha = 0.65f)
+        ),
+        start = Offset(shift - 260f, 0f),
+        end = Offset(shift + 260f, 220f)
+    )
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("home_skeleton_placeholder"),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+            Box(
+                modifier = Modifier
+                    .width(96.dp)
+                    .height(10.dp)
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(shimmerBrush)
+            )
+            Spacer(Modifier.height(6.dp))
+            Box(
+                modifier = Modifier
+                    .width(180.dp)
+                    .height(22.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(shimmerBrush)
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                repeat(3) {
+                    Column(modifier = Modifier.width(136.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .size(136.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(shimmerBrush)
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.8f)
+                                .height(12.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(shimmerBrush)
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.55f)
+                                .height(10.dp)
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(shimmerBrush)
+                        )
+                    }
+                }
+            }
+        }
+
+        GlassCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp),
+            shape = RoundedCornerShape(18.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                repeat(4) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(shimmerBrush)
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.68f)
+                                    .height(13.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(shimmerBrush)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.42f)
+                                    .height(10.dp)
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(shimmerBrush)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+

@@ -395,7 +395,8 @@ data class SonoraSettings(
     val autoCheckUpdatesOnLaunch: Boolean = true,
     val wifiOnlyUpdateDownloads: Boolean = true,
     val lastUpdateCheckMs: Long = 0L,
-    val skippedUpdateTag: String = ""
+    val skippedUpdateTag: String = "",
+    val ytHistoryTrackingEnabled: Boolean = true
 ) {
     fun lyricsOffsetFor(videoId: String?): Long {
         if (!videoId.isNullOrBlank() && trackLyricsOffsetsJson.isNotBlank()) {

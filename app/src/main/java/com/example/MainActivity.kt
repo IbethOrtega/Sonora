@@ -272,7 +272,8 @@ class MainActivity : ComponentActivity() {
                     backupManager = app.backupManager,
                     updateChecker = app.gitHubUpdateChecker,
                     localMusicRepository = app.localMusicRepository,
-                    integrationsManager = app.integrationsManager
+                    integrationsManager = app.integrationsManager,
+                    playbackTracker = app.playbackTracker
                 )
             )
             val settings by viewModel.settings.collectAsState()
@@ -335,6 +336,7 @@ private fun SonoraAppShell(
     val activeDownloads by viewModel.activeDownloads.collectAsState()
     val uiNotice by viewModel.uiNotice.collectAsState()
     val homeState by viewModel.homeState.collectAsState()
+    val homeFeedReady by viewModel.homeFeedReady.collectAsState()
     val homeChips by viewModel.homeChips.collectAsState()
     val isRefreshingHome by viewModel.isRefreshingHome.collectAsState()
     val personalizedShelves by viewModel.personalizedShelves.collectAsState()
@@ -658,6 +660,7 @@ private fun SonoraAppShell(
                             playbackState = playbackState,
                             djLiveState = djLiveState,
                             autoMixEnabled = settings.autoMixEnabled,
+                            isHomeFeedReady = homeFeedReady,
                             isRefreshing = isRefreshingHome,
                             bottomContentPadding = bottomPadding,
                             onRefresh = { viewModel.refreshHomeFeed() },

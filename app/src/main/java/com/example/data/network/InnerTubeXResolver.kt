@@ -52,6 +52,12 @@ data class InnerTubeXStreamResult(
     val contentLengthBytes: Long? = null
 )
 
+data class WebRemixPlaybackConfig(
+    val signatureTimestamp: Int?,
+    val clientVersion: String,
+    val visitorData: String? = null
+)
+
 /**
  * Per-(videoId, profileId) temporary client exclusion tracker with configurable TTL (default 10 minutes).
  */
@@ -155,6 +161,9 @@ object InnerTubeXResolver {
 
     @Volatile
     private var extractorInstance: InnerTubeExtractor? = null
+
+    @Volatile
+    private var cachedWebRemixConfig: Pair<Long, WebRemixPlaybackConfig>? = null
 
     private val logger = InnerTubeLogger { event ->
         val mediaId = event.mediaId?.takeIf { it.isNotBlank() }
@@ -365,9 +374,51 @@ object InnerTubeXResolver {
         }
     }
 
+    suspend fun getWebRemixPlaybackConfig(videoIdHint: String = "dQw4w9WgXcQ"): WebRemixPlaybackConfig {
+        val now = System.currentTimeMillis()
+        cachedWebRemixConfig?.let { (cachedAt, config) ->
+            val maxAgeMs = if (config.signatureTimestamp != null) 45 * 60_000L else 60_000L
+            if (now - cachedAt < maxAgeMs) {
+                return config
+            }
+        }
+        val defaultVersion = com.metrolist.innertubex.models.YouTubeClient.WEB_REMIX.clientVersion
+        runCatching { ensureComponentsInitialized() }.onFailure { err ->
+            if (err is CancellationException) throw err
+            Log.w("YTHistory", "ITX config init unavailable: ${err.message}")
+            return WebRemixPlaybackConfig(signatureTimestamp = null, clientVersion = defaultVersion)
+        }
+        syncSessionStateToInnerTube()
+        val ktor = httpClient
+        val it = innerTubeInstance
+        val remoteStore = remoteStoreInstance
+        if (ktor == null || it == null || remoteStore == null) {
+            return WebRemixPlaybackConfig(signatureTimestamp = null, clientVersion = defaultVersion)
+        }
+        val fetched = runCatching {
+            val parser = YtConfigParserImpl(ktor, it, remoteStore, logger)
+            parser.fetchConfig(videoIdHint, false)
+        }.onFailure { err ->
+            if (err is CancellationException) throw err
+            Log.w("YTHistory", "ITX fetchConfig failed: ${err.message}")
+        }.getOrNull()
+
+        val sts = fetched?.signatureTimestamp
+        val clientVer = fetched?.clientVersion?.takeIf { ver -> ver.isNotBlank() } ?: defaultVersion
+        val visitor = fetched?.visitorData?.takeIf { vd -> vd.isNotBlank() } ?: it.visitorData
+        val resolved = WebRemixPlaybackConfig(
+            signatureTimestamp = sts,
+            clientVersion = clientVer,
+            visitorData = visitor
+        )
+        cachedWebRemixConfig = now to resolved
+        return resolved
+    }
+
     fun onSessionChanged() {
         exclusions.clear()
         generatedUrls.clear()
+        cachedWebRemixConfig = null
         prewarmJob?.cancel()
         prewarmJob = scope.launch {
             runCatching {

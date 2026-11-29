@@ -129,7 +129,7 @@ fun LibraryScreen(
     val isSyncingYt by viewModel.isSyncingYt.collectAsState()
     val ytSyncError by viewModel.ytSyncError.collectAsState()
 
-    val likedSongs by viewModel.likedSongs.collectAsState()
+    val allLikedSongs by viewModel.allLikedSongs.collectAsState()
     val downloadedTracks by viewModel.downloadedTracks.collectAsState()
     val activeDownloads by viewModel.activeDownloads.collectAsState()
     val localTracks by viewModel.localTracks.collectAsState()
@@ -529,25 +529,27 @@ fun LibraryScreen(
                 borderWidth = 0.dp
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    // Tus me gusta en Sonora
+                    // Tus me gusta unificado (Sonora + YouTube Music)
                     LibraryGroupedChevronRow(
                         icon = Icons.Rounded.Favorite,
                         iconTint = accent,
                         title = "Tus me gusta",
-                        subtitle = "${likedSongs.size} canciones guardadas",
+                        subtitle = if (isSyncingYt && accountSession != null) {
+                            "${allLikedSongs.size} canciones • Sincronizando..."
+                        } else {
+                            "${allLikedSongs.size} canciones guardadas"
+                        },
                         onClick = { showLikedExpanded = !showLikedExpanded },
                         trailingContent = {
-                            if (likedSongs.isNotEmpty() || ytLikedSongs.isNotEmpty()) {
+                            if (allLikedSongs.isNotEmpty()) {
                                 androidx.compose.material3.TextButton(
                                     onClick = onOpenYtLiked,
                                     modifier = Modifier.testTag("library_liked_view_all_button")
                                 ) {
                                     Text("Ver todas", color = accent)
                                 }
-                            }
-                            if (likedSongs.isNotEmpty()) {
                                 IconButton(
-                                    onClick = { onPlayTrack(likedSongs.first(), likedSongs) },
+                                    onClick = { onPlayTrack(allLikedSongs.first(), allLikedSongs) },
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
                                         .testTag("play_liked_songs_button")
@@ -558,44 +560,17 @@ fun LibraryScreen(
                                         tint = SonoraTextPrimary
                                     )
                                 }
+                            } else if (isSyncingYt) {
+                                CircularProgressIndicator(
+                                    color = accent,
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp
+                                )
                             }
                         },
                         showDivider = true,
                         modifier = Modifier.testTag("liked_songs_card")
                     )
-
-                    // Me gusta de YouTube Music (if connected)
-                    if (accountSession != null && (ytLikedSongs.isNotEmpty() || isSyncingYt)) {
-                        LibraryGroupedChevronRow(
-                            icon = Icons.Rounded.Favorite,
-                            iconTint = Color(0xFFFF4D6D),
-                            title = "Me gusta de YouTube Music",
-                            subtitle = if (isSyncingYt) {
-                                "${ytLikedSongs.size} canciones • Sincronizando..."
-                            } else {
-                                "${ytLikedSongs.size} canciones sincronizadas"
-                            },
-                            onClick = onOpenYtLiked,
-                            trailingContent = {
-                                if (ytLikedSongs.isNotEmpty()) {
-                                    IconButton(
-                                        onClick = { onPlayTrack(ytLikedSongs.first(), ytLikedSongs) },
-                                        modifier = Modifier.minimumInteractiveComponentSize()
-                                    ) {
-                                        Icon(Icons.Rounded.PlayArrow, contentDescription = "Reproducir", tint = SonoraTextPrimary)
-                                    }
-                                } else if (isSyncingYt) {
-                                    CircularProgressIndicator(
-                                        color = accent,
-                                        modifier = Modifier.size(18.dp),
-                                        strokeWidth = 2.dp
-                                    )
-                                }
-                            },
-                            showDivider = true,
-                            modifier = Modifier.testTag("yt_liked_songs_card")
-                        )
-                    }
 
                     // Descargas sin conexión
                     LibraryGroupedChevronRow(
@@ -687,7 +662,7 @@ fun LibraryScreen(
 
         // Inline expandable Liked Songs
         if (showLikedExpanded) {
-            if (likedSongs.isEmpty()) {
+            if (allLikedSongs.isEmpty()) {
                 item {
                     Text(
                         text = "Toca la estrella o el corazón en cualquier canción para guardarla aquí.",
@@ -698,6 +673,7 @@ fun LibraryScreen(
                 }
             } else {
                 item {
+                    val previewLiked = remember(allLikedSongs) { allLikedSongs.take(40) }
                     GlassCard(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -705,13 +681,13 @@ fun LibraryScreen(
                         shape = RoundedCornerShape(18.dp)
                     ) {
                         Column(modifier = Modifier.padding(6.dp)) {
-                            likedSongs.forEachIndexed { idx, track ->
+                            previewLiked.forEachIndexed { idx, track ->
                                 TrackRowItem(
                                     track = track,
                                     isPlayingCurrent = playbackState.currentTrack?.videoId == track.videoId,
                                     isActuallyPlaying = playbackState.isPlaying,
-                                    showDivider = idx < likedSongs.lastIndex,
-                                    onClick = { onPlayTrack(track, likedSongs) },
+                                    showDivider = idx < previewLiked.lastIndex,
+                                    onClick = { onPlayTrack(track, allLikedSongs) },
                                     onMoreClick = { onTrackMore(track) }
                                 )
                             }

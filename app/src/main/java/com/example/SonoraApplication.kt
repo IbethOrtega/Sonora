@@ -13,6 +13,7 @@ import com.example.data.network.InnerTubeXResolver
 import com.example.data.network.IntegrationsManager
 import com.example.data.network.LyricsResolver
 import com.example.data.network.NewPipeSearchClient
+import com.example.data.network.PlaybackTracker
 import com.example.data.network.SpotifyImporter
 import com.example.data.network.StreamResolver
 import com.example.data.network.YouTubeMusicClient
@@ -106,6 +107,13 @@ class SonoraApplication : Application() {
         )
     }
 
+    val playbackTracker: PlaybackTracker by lazy {
+        PlaybackTracker(
+            httpClient = okHttpClient,
+            sessionProvider = { ytMusicClient.getCurrentSessionContext() }
+        )
+    }
+
     val playerController: PlayerController by lazy {
         PlayerController(
             context = applicationContext,
@@ -114,7 +122,8 @@ class SonoraApplication : Application() {
             preferences = preferences,
             offlineDownloadManager = offlineDownloadManager,
             localMusicRepository = localMusicRepository,
-            integrationsManager = integrationsManager
+            integrationsManager = integrationsManager,
+            playbackTracker = playbackTracker
         )
     }
 

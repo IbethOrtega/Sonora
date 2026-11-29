@@ -202,6 +202,25 @@ data class YtLikedSongEntity(
     val syncedAtMs: Long = System.currentTimeMillis()
 )
 
+@Entity(tableName = "pending_like_ops")
+data class PendingLikeOpEntity(
+    @PrimaryKey val videoId: String,
+    val liked: Boolean,
+    val title: String,
+    val artist: String,
+    val artistId: String? = null,
+    val album: String? = null,
+    val albumId: String? = null,
+    val artworkUrl: String = "",
+    val durationText: String = "",
+    val durationMs: Long = 0L,
+    val isExplicit: Boolean = false,
+    val createdAtMs: Long = System.currentTimeMillis(),
+    val attempts: Int = 0,
+    val nextAttemptAtMs: Long = 0L,
+    val lastError: String? = null
+)
+
 fun LikedSongEntity.toTrack() = Track(
     videoId = videoId,
     title = title,
@@ -313,6 +332,34 @@ fun YtLikedSongEntity.toTrack() = Track(
     isExplicit = isExplicit
 )
 
+fun PendingLikeOpEntity.toTrack() = Track(
+    videoId = videoId,
+    title = title,
+    artist = artist,
+    artistId = artistId,
+    album = album,
+    albumId = albumId,
+    artworkUrl = artworkUrl,
+    durationText = durationText,
+    durationMs = durationMs,
+    isExplicit = isExplicit
+)
+
+fun PendingLikeOpEntity.toYtLikedSongEntity(positionIndex: Int) = YtLikedSongEntity(
+    videoId = videoId,
+    title = title,
+    artist = artist,
+    artistId = artistId,
+    album = album,
+    albumId = albumId,
+    artworkUrl = artworkUrl,
+    durationText = durationText,
+    durationMs = durationMs,
+    isExplicit = isExplicit,
+    positionIndex = positionIndex,
+    syncedAtMs = createdAtMs
+)
+
 @Dao
 interface LibraryDao {
     @Query("SELECT * FROM liked_songs ORDER BY likedAt DESC")
@@ -321,10 +368,10 @@ interface LibraryDao {
     @Query("SELECT * FROM liked_songs ORDER BY likedAt DESC")
     suspend fun getAllLikedSongsOnce(): List<LikedSongEntity>
 
-    @Query("SELECT EXISTS(SELECT 1 FROM liked_songs WHERE videoId = :videoId)")
+    @Query("SELECT EXISTS(SELECT 1 FROM liked_songs WHERE videoId = :videoId) OR EXISTS(SELECT 1 FROM yt_liked_songs WHERE videoId = :videoId)")
     fun observeIsLiked(videoId: String): Flow<Boolean>
 
-    @Query("SELECT EXISTS(SELECT 1 FROM liked_songs WHERE videoId = :videoId)")
+    @Query("SELECT EXISTS(SELECT 1 FROM liked_songs WHERE videoId = :videoId) OR EXISTS(SELECT 1 FROM yt_liked_songs WHERE videoId = :videoId)")
     suspend fun isLiked(videoId: String): Boolean
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -378,11 +425,18 @@ interface LibraryDao {
     @Query("SELECT * FROM recent_tracks ORDER BY playCount DESC, playedAt DESC")
     fun observeAllRecentTracksForStats(): Flow<List<RecentTrackEntity>>
 
+    @Query("SELECT * FROM recent_tracks")
+    suspend fun getRecentTracksOnce(): List<RecentTrackEntity>
+
     @Query("SELECT playCount FROM recent_tracks WHERE videoId = :videoId LIMIT 1")
     suspend fun getRecentPlayCount(videoId: String): Int?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertRecentTrack(track: RecentTrackEntity)
+
+    @Transaction
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertRecentTracks(tracks: List<RecentTrackEntity>)
 
     @Query("DELETE FROM recent_tracks")
     suspend fun clearRecentTracks()
@@ -527,6 +581,15 @@ interface LibraryDao {
     @Query("SELECT * FROM yt_liked_songs ORDER BY positionIndex ASC")
     suspend fun getYtLikedSongsOnce(): List<YtLikedSongEntity>
 
+    @Query("SELECT MIN(positionIndex) FROM yt_liked_songs")
+    suspend fun getMinYtLikedPosition(): Int?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertYtLikedSong(song: YtLikedSongEntity)
+
+    @Query("DELETE FROM yt_liked_songs WHERE videoId = :videoId")
+    suspend fun deleteYtLikedSong(videoId: String)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertYtLikedSongs(songs: List<YtLikedSongEntity>)
 
@@ -540,6 +603,25 @@ interface LibraryDao {
             upsertYtLikedSongs(songs)
         }
     }
+
+    // --- Pending Two-Way Like Sync Operations ---
+    @Query("SELECT * FROM pending_like_ops ORDER BY createdAtMs ASC")
+    suspend fun getPendingLikeOpsOnce(): List<PendingLikeOpEntity>
+
+    @Query("SELECT * FROM pending_like_ops ORDER BY createdAtMs ASC")
+    fun observePendingLikeOps(): Flow<List<PendingLikeOpEntity>>
+
+    @Query("SELECT COUNT(*) FROM pending_like_ops")
+    fun observePendingLikeOpsCount(): Flow<Int>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPendingLikeOp(op: PendingLikeOpEntity)
+
+    @Query("DELETE FROM pending_like_ops WHERE videoId = :videoId")
+    suspend fun deletePendingLikeOp(videoId: String)
+
+    @Query("DELETE FROM pending_like_ops")
+    suspend fun clearPendingLikeOps()
 }
 
 @Database(
@@ -556,9 +638,10 @@ interface LibraryDao {
         PlaylistTransitionEntity::class,
         QueueSeedHistoryEntity::class,
         ListeningHistoryEntity::class,
-        YtLikedSongEntity::class
+        YtLikedSongEntity::class,
+        PendingLikeOpEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = false
 )
 abstract class SonoraDatabase : RoomDatabase() {
@@ -706,13 +789,47 @@ abstract class SonoraDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS pending_like_ops (
+                        videoId TEXT NOT NULL PRIMARY KEY,
+                        liked INTEGER NOT NULL,
+                        title TEXT NOT NULL,
+                        artist TEXT NOT NULL,
+                        artistId TEXT,
+                        album TEXT,
+                        albumId TEXT,
+                        artworkUrl TEXT NOT NULL DEFAULT '',
+                        durationText TEXT NOT NULL DEFAULT '',
+                        durationMs INTEGER NOT NULL DEFAULT 0,
+                        isExplicit INTEGER NOT NULL DEFAULT 0,
+                        createdAtMs INTEGER NOT NULL DEFAULT 0,
+                        attempts INTEGER NOT NULL DEFAULT 0,
+                        nextAttemptAtMs INTEGER NOT NULL DEFAULT 0,
+                        lastError TEXT
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): SonoraDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     SonoraDatabase::class.java,
                     "sonora_library.db"
-                ).addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                ).addMigrations(
+                    MIGRATION_2_3,
+                    MIGRATION_3_4,
+                    MIGRATION_4_5,
+                    MIGRATION_5_6,
+                    MIGRATION_6_7,
+                    MIGRATION_7_8,
+                    MIGRATION_8_9
+                )
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }

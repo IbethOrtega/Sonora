@@ -9,6 +9,7 @@ import com.example.data.local.ListeningHistoryEntity
 import com.example.data.local.PlaylistEntity
 import com.example.data.local.PlaylistTrackEntity
 import com.example.data.local.PlaylistTransitionEntity
+import com.example.data.local.PendingLikeOpEntity
 import com.example.data.local.QueueSeedHistoryEntity
 import com.example.data.local.RecentTrackEntity
 import com.example.data.local.SavedCollectionEntity
@@ -18,6 +19,7 @@ import com.example.data.local.toBrowseCard
 import com.example.data.local.toHistoryEntry
 import com.example.data.local.toSpec
 import com.example.data.local.toTrack
+import com.example.data.local.toYtLikedSongEntity
 import com.example.data.network.CatalogAudioFallback
 import com.example.data.network.InnerTubeXResolver
 import com.example.data.network.LyricsResolver
@@ -81,13 +83,35 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 import kotlin.random.Random
 
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
 data class SyncedYouTubeLibrary(
     val playlists: List<BrowseCard>,
     val likedSongs: List<Track>,
     val historyTracks: List<Track> = emptyList(),
     val savedCollections: List<BrowseCard> = emptyList(),
     val artists: List<BrowseCard> = emptyList(),
-    val uploadedSongs: List<Track> = emptyList()
+    val uploadedSongs: List<Track> = emptyList(),
+    val newlyInsertedHistoryCount: Int = 0
+)
+
+data class YouTubeHistorySyncResult(
+    val insertedOrUpdatedCount: Int,
+    val fetchedTrackCount: Int,
+    val sections: List<YouTubeHistorySection>,
+    val syncedAtMs: Long
+)
+
+data class YouTubeSyncDiagnostics(
+    val lastHistorySyncAtMs: Long = 0L,
+    val lastHistoryInsertedCount: Int = 0,
+    val lastHistoryError: String? = null,
+    val lastLikesSyncAtMs: Long = 0L,
+    val lastLikeError: String? = null
 )
 
 class MusicRepository(
@@ -101,6 +125,9 @@ class MusicRepository(
     @Volatile
     var audioOnlyPreference: Boolean = false
 
+    private val historySyncMutex = Mutex()
+    private val likesSyncMutex = Mutex()
+
     private val _cloudHistorySections = MutableStateFlow<List<YouTubeHistorySection>>(emptyList())
     private val _cloudHistoryNextToken = MutableStateFlow<String?>(null)
     private val _isLoadingMoreHistory = MutableStateFlow(false)
@@ -111,6 +138,14 @@ class MusicRepository(
     ) { token, session ->
         !token.isNullOrBlank() && session != null
     }
+
+    private val _syncDiagnostics = MutableStateFlow(YouTubeSyncDiagnostics())
+    val syncDiagnostics: StateFlow<YouTubeSyncDiagnostics> = _syncDiagnostics.asStateFlow()
+
+    val pendingLikeOpsCount: Flow<Int> = libraryDao.observePendingLikeOpsCount()
+
+    private val _likeQueuedNotices = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val likeQueuedNotices: SharedFlow<String> = _likeQueuedNotices.asSharedFlow()
 
     private data class CachedAlternateVideo(
         val alternateVideoId: String,
@@ -192,12 +227,28 @@ class MusicRepository(
         InnerTubeXResolver.onSessionChanged()
         _cloudHistorySections.value = emptyList()
         _cloudHistoryNextToken.value = null
+        _syncDiagnostics.value = YouTubeSyncDiagnostics()
         libraryDao.clearAccountSession()
         libraryDao.clearYtLikedSongs()
+        libraryDao.clearPendingLikeOps()
     }
 
     fun observeYtLikedSongs(): Flow<List<Track>> =
         libraryDao.observeYtLikedSongs().map { rows -> rows.map { it.toTrack() } }
+
+    fun observeAllLikedSongs(): Flow<List<Track>> = combine(
+        libraryDao.observeLikedSongs(),
+        libraryDao.observeYtLikedSongs(),
+        libraryDao.observePendingLikeOps()
+    ) { localRows, ytRows, pendingOps ->
+        mergeUnifiedLikedSongs(
+            localRows = localRows,
+            ytRows = ytRows,
+            pendingOps = pendingOps
+        )
+    }
+
+    fun observeAllLikedCount(): Flow<Int> = observeAllLikedSongs().map { it.size }
 
     suspend fun syncYouTubeLibrary(): Result<SyncedYouTubeLibrary> = runCatching {
         coroutineScope {
@@ -258,53 +309,22 @@ class MusicRepository(
             val uploads = uploadsRes.getOrDefault(emptyList())
             val historyPage = historyPageRes.getOrNull()
             val history = historyPage?.flatTracks.orEmpty()
+            val syncNow = alternateClockMs()
             if (historyPage != null) {
                 _cloudHistorySections.value = historyPage.sections
                 _cloudHistoryNextToken.value = historyPage.nextContinuationToken
             }
 
             if (likedRes.isSuccess) {
-                val syncNow = System.currentTimeMillis()
-                libraryDao.replaceYtLikedSongs(
-                    liked.mapIndexed { idx, track ->
-                        YtLikedSongEntity(
-                            videoId = track.videoId,
-                            title = track.title,
-                            artist = track.artist,
-                            artistId = track.artistId,
-                            album = track.album,
-                            albumId = track.albumId,
-                            artworkUrl = track.artworkUrl,
-                            durationText = track.durationText,
-                            durationMs = track.durationMs,
-                            isExplicit = track.isExplicit,
-                            positionIndex = idx,
-                            syncedAtMs = syncNow
-                        )
-                    }
-                )
+                applyServerLikedSongsWithPendingOverlay(liked, syncNow)
             }
 
-            if (history.isNotEmpty()) {
-                val baseTime = System.currentTimeMillis()
-                history.take(50).asReversed().forEachIndexed { idx, track ->
-                    val existingCount = libraryDao.getRecentPlayCount(track.videoId)
-                    libraryDao.insertRecentTrack(
-                        RecentTrackEntity(
-                            videoId = track.videoId,
-                            title = track.title,
-                            artist = track.artist,
-                            artistId = track.artistId,
-                            album = track.album,
-                            albumId = track.albumId,
-                            artworkUrl = track.artworkUrl,
-                            durationText = track.durationText,
-                            durationMs = track.durationMs,
-                            playedAt = baseTime + idx,
-                            playCount = existingCount ?: 1
-                        )
-                    )
-                }
+            var insertedHistoryCount = 0
+            if (historyPage != null && historyPage.sections.isNotEmpty()) {
+                insertedHistoryCount = insertHistorySectionsBatch(
+                    sections = historyPage.sections,
+                    nowMs = syncNow
+                )
             }
             SyncedYouTubeLibrary(
                 playlists = playlists,
@@ -312,9 +332,244 @@ class MusicRepository(
                 historyTracks = history,
                 savedCollections = savedCollections,
                 artists = artists,
-                uploadedSongs = uploads
+                uploadedSongs = uploads,
+                newlyInsertedHistoryCount = insertedHistoryCount
             )
         }
+    }
+
+    suspend fun syncYouTubeHistoryOnly(maxPages: Int = 3): Result<YouTubeHistorySyncResult> = runCatching {
+        if (ytMusicClient.getCurrentSessionContext()?.cookies.isNullOrBlank()) {
+            throw IllegalStateException("Sin sesión activa de YouTube Music")
+        }
+        historySyncMutex.withLock {
+            val allSections = mutableListOf<YouTubeHistorySection>()
+            var nextToken: String? = null
+            var pagesFetched = 0
+            while (pagesFetched < maxPages.coerceIn(1, 5)) {
+                val page = ytMusicClient.getYouTubeHistoryPage(nextToken)
+                pagesFetched++
+                page.sections.forEach { sec ->
+                    val existingIdx = allSections.indexOfFirst { it.title.equals(sec.title, ignoreCase = true) }
+                    if (existingIdx >= 0) {
+                        val mergedTracks = (allSections[existingIdx].tracks + sec.tracks).distinctBy { it.videoId }
+                        allSections[existingIdx] = allSections[existingIdx].copy(tracks = mergedTracks)
+                    } else if (sec.tracks.isNotEmpty()) {
+                        allSections.add(sec)
+                    }
+                }
+                nextToken = page.nextContinuationToken
+                if (nextToken.isNullOrBlank()) break
+            }
+
+            val nowMs = alternateClockMs()
+            val mergedAllTracks = allSections.flatMap { it.tracks }.distinctBy { it.videoId }
+            if (allSections.isNotEmpty()) {
+                _cloudHistorySections.value = allSections
+                _cloudHistoryNextToken.value = nextToken
+            }
+            val insertedCount = insertHistorySectionsBatch(allSections, nowMs)
+            runCatching { android.util.Log.i("YTHistory", "History sync OK: fetched=${mergedAllTracks.size}, inserted/updated=$insertedCount") }
+            YouTubeHistorySyncResult(
+                insertedOrUpdatedCount = insertedCount,
+                fetchedTrackCount = mergedAllTracks.size,
+                sections = allSections,
+                syncedAtMs = nowMs
+            )
+        }
+    }.onFailure { err ->
+        val msg = err.localizedMessage ?: err.javaClass.simpleName
+        _syncDiagnostics.value = _syncDiagnostics.value.copy(lastHistoryError = msg)
+        runCatching { android.util.Log.w("YTHistory", "History sync failed: $msg") }
+    }
+
+    suspend fun syncYouTubeLikesOnly(): Result<List<Track>> = runCatching {
+        if (ytMusicClient.getCurrentSessionContext()?.cookies.isNullOrBlank()) {
+            throw IllegalStateException("Sin sesión activa de YouTube Music")
+        }
+        processPendingLikeOps(includeExhausted = true)
+        val serverLiked = ytMusicClient.getLibraryLikedSongs()
+        val nowMs = alternateClockMs()
+        applyServerLikedSongsWithPendingOverlay(serverLiked, nowMs)
+        runCatching { android.util.Log.i("YTLikes", "Likes sync OK: server=${serverLiked.size}") }
+        serverLiked
+    }.onFailure { err ->
+        val msg = err.localizedMessage ?: err.javaClass.simpleName
+        _syncDiagnostics.value = _syncDiagnostics.value.copy(lastLikeError = msg)
+        runCatching { android.util.Log.w("YTLikes", "Likes sync failed: $msg") }
+    }
+
+    internal suspend fun insertHistorySectionsBatch(
+        sections: List<YouTubeHistorySection>,
+        nowMs: Long = alternateClockMs(),
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): Int {
+        if (sections.isEmpty()) {
+            _syncDiagnostics.value = _syncDiagnostics.value.copy(
+                lastHistorySyncAtMs = nowMs,
+                lastHistoryInsertedCount = 0,
+                lastHistoryError = null
+            )
+            return 0
+        }
+        val candidates = calculateSectionPlayedTimestamps(
+            sections = sections,
+            nowMs = nowMs,
+            zoneId = zoneId
+        )
+        val existingById = libraryDao.getRecentTracksOnce().associateBy { it.videoId }
+        val toUpsert = prepareRecentTrackBatchUpserts(
+            candidates = candidates,
+            existingById = existingById,
+            nowMs = nowMs
+        )
+        if (toUpsert.isNotEmpty()) {
+            libraryDao.insertRecentTracks(toUpsert)
+        }
+        _syncDiagnostics.value = _syncDiagnostics.value.copy(
+            lastHistorySyncAtMs = nowMs,
+            lastHistoryInsertedCount = toUpsert.size,
+            lastHistoryError = null
+        )
+        return toUpsert.size
+    }
+
+    internal suspend fun applyServerLikedSongsWithPendingOverlay(
+        serverLiked: List<Track>,
+        nowMs: Long = alternateClockMs()
+    ) = likesSyncMutex.withLock {
+        val previousYtIds = libraryDao.getYtLikedSongsOnce().map { it.videoId }.toSet()
+        val pendingOps = libraryDao.getPendingLikeOpsOnce()
+        val pendingById = pendingOps.associateBy { it.videoId }
+        val serverIds = serverLiked.map { it.videoId }.toSet()
+
+        // Resolve any pending ops whose desired state already matches the server state
+        val unresolvedOps = mutableListOf<PendingLikeOpEntity>()
+        for (op in pendingOps) {
+            val presentOnServer = op.videoId in serverIds
+            if ((op.liked && presentOnServer) || (!op.liked && !presentOnServer)) {
+                libraryDao.deletePendingLikeOp(op.videoId)
+            } else {
+                unresolvedOps.add(op)
+            }
+        }
+        val unresolvedById = unresolvedOps.associateBy { it.videoId }
+
+        val finalEntities = mutableListOf<YtLikedSongEntity>()
+        val pendingLikesToPrepend = unresolvedOps
+            .filter { it.liked }
+            .sortedByDescending { it.createdAtMs }
+        pendingLikesToPrepend.forEachIndexed { idx, op ->
+            finalEntities.add(op.toYtLikedSongEntity(positionIndex = -(pendingLikesToPrepend.size - idx)))
+        }
+        serverLiked.forEachIndexed { idx, track ->
+            val pending = unresolvedById[track.videoId]
+            if (pending != null && !pending.liked) {
+                return@forEachIndexed
+            }
+            if (pending?.liked == true) {
+                return@forEachIndexed
+            }
+            finalEntities.add(
+                YtLikedSongEntity(
+                    videoId = track.videoId,
+                    title = track.title,
+                    artist = track.artist,
+                    artistId = track.artistId,
+                    album = track.album,
+                    albumId = track.albumId,
+                    artworkUrl = track.artworkUrl,
+                    durationText = track.durationText,
+                    durationMs = track.durationMs,
+                    isExplicit = track.isExplicit,
+                    positionIndex = idx,
+                    syncedAtMs = nowMs
+                )
+            )
+        }
+
+        libraryDao.replaceYtLikedSongs(finalEntities)
+
+        // If a track previously existed in yt_liked_songs, was removed on YTM from another device,
+        // and has no local pending op, remove it from liked_songs as well so it doesn't linger.
+        val removedRemoteIds = previousYtIds - serverIds - pendingById.keys
+        for (removedId in removedRemoteIds) {
+            libraryDao.deleteLikedSong(removedId)
+        }
+
+        // Ensure pending unlikes are absent from liked_songs and pending likes stay present.
+        for (op in unresolvedOps) {
+            if (op.liked) {
+                libraryDao.insertLikedSong(
+                    LikedSongEntity(
+                        videoId = op.videoId,
+                        title = op.title,
+                        artist = op.artist,
+                        artistId = op.artistId,
+                        album = op.album,
+                        albumId = op.albumId,
+                        artworkUrl = op.artworkUrl,
+                        durationText = op.durationText,
+                        durationMs = op.durationMs,
+                        likedAt = op.createdAtMs
+                    )
+                )
+            } else {
+                libraryDao.deleteLikedSong(op.videoId)
+            }
+        }
+
+        _syncDiagnostics.value = _syncDiagnostics.value.copy(
+            lastLikesSyncAtMs = nowMs
+        )
+    }
+
+    suspend fun processPendingLikeOps(
+        includeExhausted: Boolean = false,
+        nowMs: Long = alternateClockMs()
+    ): Int = likesSyncMutex.withLock {
+        if (ytMusicClient.getCurrentSessionContext()?.cookies.isNullOrBlank()) return@withLock 0
+        val pending = libraryDao.getPendingLikeOpsOnce()
+        if (pending.isEmpty()) return@withLock 0
+        var deliveredCount = 0
+        var anyFailed = false
+        for (op in pending) {
+            if (!includeExhausted && op.attempts >= MAX_LIKE_RETRY_ATTEMPTS) continue
+            if (!includeExhausted && op.nextAttemptAtMs > nowMs) continue
+
+            val ok = ytMusicClient.setTrackLikeStatus(op.videoId, op.liked)
+            if (ok) {
+                libraryDao.deletePendingLikeOp(op.videoId)
+                deliveredCount++
+                _syncDiagnostics.value = _syncDiagnostics.value.copy(lastLikeError = null)
+            } else {
+                anyFailed = true
+                val nextAttempts = (op.attempts + 1).coerceAtMost(MAX_LIKE_RETRY_ATTEMPTS)
+                val backoffMs = computeLikeBackoffMs(nextAttempts)
+                val errMsg = "Fallo al enviar ${if (op.liked) "Me gusta" else "Quitar me gusta"} (${op.videoId}), intento $nextAttempts/$MAX_LIKE_RETRY_ATTEMPTS"
+                libraryDao.upsertPendingLikeOp(
+                    op.copy(
+                        attempts = nextAttempts,
+                        nextAttemptAtMs = nowMs + backoffMs,
+                        lastError = errMsg
+                    )
+                )
+                _syncDiagnostics.value = _syncDiagnostics.value.copy(lastLikeError = errMsg)
+                runCatching { android.util.Log.w("YTLikes", errMsg) }
+            }
+        }
+        if (anyFailed) {
+            _likeQueuedNotices.tryEmit("Se enviará a YouTube Music cuando haya conexión")
+        }
+        deliveredCount
+    }
+
+    suspend fun getNextPendingLikeRetryDelayMs(nowMs: Long = alternateClockMs()): Long? {
+        val pending = libraryDao.getPendingLikeOpsOnce()
+            .filter { it.attempts < MAX_LIKE_RETRY_ATTEMPTS }
+        if (pending.isEmpty()) return null
+        val earliest = pending.minOf { it.nextAttemptAtMs }
+        return (earliest - nowMs).coerceAtLeast(250L)
     }
 
     fun importSpotifyUrl(url: String): Flow<SpotifyImportState> = flow {
@@ -1229,6 +1484,172 @@ class MusicRepository(
                 monthlyHours = monthlyHours,
                 period = period
             )
+        }
+
+        const val HISTORY_DEDUP_WINDOW_MS: Long = 30L * 60_000L
+        const val HISTORY_DEFAULT_DURATION_MS: Long = 210_000L
+        const val MAX_LIKE_RETRY_ATTEMPTS: Int = 5
+
+        internal fun computeLikeBackoffMs(attemptAfterFailure: Int): Long {
+            return when (attemptAfterFailure.coerceIn(1, MAX_LIKE_RETRY_ATTEMPTS)) {
+                1 -> 1_000L
+                2 -> 2_000L
+                3 -> 4_000L
+                4 -> 8_000L
+                else -> 16_000L
+            }
+        }
+
+        internal fun sectionDayBounds(
+            sectionTitle: String,
+            sectionIndex: Int,
+            nowMs: Long,
+            zoneId: ZoneId = ZoneId.systemDefault()
+        ): Pair<Long, Long> {
+            val today = Instant.ofEpochMilli(nowMs).atZone(zoneId).toLocalDate()
+            val normalized = sectionTitle.trim().lowercase(Locale.getDefault())
+            return when {
+                normalized.contains("hoy") || normalized.contains("today") || (sectionIndex == 0 && normalized.contains("historial")) -> {
+                    val startMs = today.atStartOfDay(zoneId).toInstant().toEpochMilli()
+                    startMs to maxOf(startMs, nowMs)
+                }
+                normalized.contains("ayer") || normalized.contains("yesterday") -> {
+                    val yesterday = today.minusDays(1)
+                    val startMs = yesterday.atStartOfDay(zoneId).toInstant().toEpochMilli()
+                    val endMs = today.atStartOfDay(zoneId).toInstant().toEpochMilli() - 1L
+                    startMs to maxOf(startMs, endMs)
+                }
+                normalized.contains("esta semana") || normalized.contains("this week") -> {
+                    val startDate = today.minusDays(6)
+                    val startMs = startDate.atStartOfDay(zoneId).toInstant().toEpochMilli()
+                    val endMs = today.minusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli() - 1L
+                    startMs to maxOf(startMs, endMs)
+                }
+                normalized.contains("semana pasada") || normalized.contains("last week") -> {
+                    val startDate = today.minusDays(13)
+                    val startMs = startDate.atStartOfDay(zoneId).toInstant().toEpochMilli()
+                    val endMs = today.minusDays(6).atStartOfDay(zoneId).toInstant().toEpochMilli() - 1L
+                    startMs to maxOf(startMs, endMs)
+                }
+                normalized.contains("este mes") || normalized.contains("this month") -> {
+                    val startDate = today.minusDays(29)
+                    val startMs = startDate.atStartOfDay(zoneId).toInstant().toEpochMilli()
+                    val endMs = today.minusDays(13).atStartOfDay(zoneId).toInstant().toEpochMilli() - 1L
+                    startMs to maxOf(startMs, endMs)
+                }
+                else -> {
+                    val dayOffset = 30L + sectionIndex * 7L
+                    val baseDay = today.minusDays(dayOffset)
+                    val startMs = baseDay.atStartOfDay(zoneId).toInstant().toEpochMilli()
+                    val endMs = baseDay.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli() - 1L
+                    startMs to maxOf(startMs, endMs)
+                }
+            }
+        }
+
+        internal fun resolveStepDurationMs(track: Track): Long {
+            if (track.durationMs > 0L) return track.durationMs
+            val parts = track.durationText.trim().split(":").mapNotNull { it.toLongOrNull() }
+            val parsed = when (parts.size) {
+                2 -> (parts[0] * 60L + parts[1]) * 1000L
+                3 -> (parts[0] * 3600L + parts[1] * 60L + parts[2]) * 1000L
+                else -> 0L
+            }
+            return if (parsed > 0L) parsed else HISTORY_DEFAULT_DURATION_MS
+        }
+
+        internal fun calculateSectionPlayedTimestamps(
+            sections: List<YouTubeHistorySection>,
+            nowMs: Long = System.currentTimeMillis(),
+            zoneId: ZoneId = ZoneId.systemDefault()
+        ): List<RecentTrackEntity> {
+            val resultByVideoId = LinkedHashMap<String, RecentTrackEntity>()
+            sections.forEachIndexed { sectionIdx, section ->
+                if (section.tracks.isEmpty()) return@forEachIndexed
+                val (minBoundMs, anchorEndMs) = sectionDayBounds(
+                    sectionTitle = section.title,
+                    sectionIndex = sectionIdx,
+                    nowMs = nowMs,
+                    zoneId = zoneId
+                )
+                var cursorMs = anchorEndMs
+                section.tracks.forEachIndexed { idx, track ->
+                    if (track.videoId.isBlank()) return@forEachIndexed
+                    val stepMs = if (idx == 0) {
+                        0L
+                    } else {
+                        resolveStepDurationMs(section.tracks[idx - 1])
+                    }
+                    cursorMs = if (idx == 0) anchorEndMs else maxOf(minBoundMs, cursorMs - stepMs)
+                    val existing = resultByVideoId[track.videoId]
+                    if (existing == null || cursorMs > existing.playedAt) {
+                        resultByVideoId[track.videoId] = RecentTrackEntity(
+                            videoId = track.videoId,
+                            title = track.title,
+                            artist = track.artist,
+                            artistId = track.artistId,
+                            album = track.album,
+                            albumId = track.albumId,
+                            artworkUrl = track.artworkUrl,
+                            durationText = track.durationText,
+                            durationMs = track.durationMs,
+                            playedAt = cursorMs,
+                            playCount = 1
+                        )
+                    }
+                }
+            }
+            return resultByVideoId.values.toList()
+        }
+
+        internal fun prepareRecentTrackBatchUpserts(
+            candidates: List<RecentTrackEntity>,
+            existingById: Map<String, RecentTrackEntity>,
+            nowMs: Long
+        ): List<RecentTrackEntity> {
+            val dedupCutoffMs = nowMs - HISTORY_DEDUP_WINDOW_MS
+            val upserts = mutableListOf<RecentTrackEntity>()
+            for (candidate in candidates) {
+                val existing = existingById[candidate.videoId]
+                if (existing == null) {
+                    upserts.add(candidate.copy(playCount = 1))
+                } else {
+                    if (existing.playedAt >= dedupCutoffMs) {
+                        continue
+                    }
+                    if (existing.playedAt >= candidate.playedAt) {
+                        continue
+                    }
+                    // Update timestamp without inflating playCount
+                    upserts.add(candidate.copy(playCount = existing.playCount))
+                }
+            }
+            return upserts
+        }
+
+        internal fun mergeUnifiedLikedSongs(
+            localRows: List<LikedSongEntity>,
+            ytRows: List<YtLikedSongEntity>,
+            pendingOps: List<PendingLikeOpEntity>
+        ): List<Track> {
+            val unlikedPendingIds = pendingOps
+                .filter { !it.liked }
+                .map { it.videoId }
+                .toHashSet()
+            val ytIds = ytRows.map { it.videoId }.toHashSet()
+            val pendingTrueTracks = pendingOps
+                .filter { it.liked && it.videoId !in ytIds }
+                .sortedByDescending { it.createdAtMs }
+                .map { it.toTrack() }
+            val localOnlyTracks = localRows
+                .filter { it.videoId !in ytIds && it.videoId !in unlikedPendingIds }
+                .sortedByDescending { it.likedAt }
+                .map { it.toTrack() }
+            val ytTracks = ytRows
+                .filter { it.videoId !in unlikedPendingIds }
+                .sortedBy { it.positionIndex }
+                .map { it.toTrack() }
+            return (pendingTrueTracks + localOnlyTracks + ytTracks).distinctBy { it.videoId }
         }
     }
 
@@ -2157,14 +2578,54 @@ class MusicRepository(
         libraryDao.observeIsLiked(videoId)
 
     suspend fun toggleLike(track: Track): Boolean {
+        val nowMs = alternateClockMs()
         val currentlyLiked = libraryDao.isLiked(track.videoId)
-        val newLiked = if (currentlyLiked) {
-            libraryDao.deleteLikedSong(track.videoId)
-            false
-        } else {
-            libraryDao.insertLikedSong(
-                LikedSongEntity(
+        val newLiked = likesSyncMutex.withLock {
+            if (currentlyLiked) {
+                libraryDao.deleteLikedSong(track.videoId)
+                libraryDao.deleteYtLikedSong(track.videoId)
+                false
+            } else {
+                libraryDao.insertLikedSong(
+                    LikedSongEntity(
+                        videoId = track.videoId,
+                        title = track.title,
+                        artist = track.artist,
+                        artistId = track.artistId,
+                        album = track.album,
+                        albumId = track.albumId,
+                        artworkUrl = track.artworkUrl,
+                        durationText = track.durationText,
+                        durationMs = track.durationMs,
+                        likedAt = nowMs
+                    )
+                )
+                val minPos = libraryDao.getMinYtLikedPosition() ?: 0
+                libraryDao.upsertYtLikedSong(
+                    YtLikedSongEntity(
+                        videoId = track.videoId,
+                        title = track.title,
+                        artist = track.artist,
+                        artistId = track.artistId,
+                        album = track.album,
+                        albumId = track.albumId,
+                        artworkUrl = track.artworkUrl,
+                        durationText = track.durationText,
+                        durationMs = track.durationMs,
+                        isExplicit = track.isExplicit,
+                        positionIndex = minPos - 1,
+                        syncedAtMs = nowMs
+                    )
+                )
+                true
+            }
+        }
+        val isLocalTrack = track.isLocal || !track.localUri.isNullOrBlank() || track.videoId.startsWith("local_")
+        if (!isLocalTrack && ytMusicClient.getCurrentSessionContext()?.cookies?.isNotBlank() == true) {
+            libraryDao.upsertPendingLikeOp(
+                PendingLikeOpEntity(
                     videoId = track.videoId,
+                    liked = newLiked,
                     title = track.title,
                     artist = track.artist,
                     artistId = track.artistId,
@@ -2172,13 +2633,15 @@ class MusicRepository(
                     albumId = track.albumId,
                     artworkUrl = track.artworkUrl,
                     durationText = track.durationText,
-                    durationMs = track.durationMs
+                    durationMs = track.durationMs,
+                    isExplicit = track.isExplicit,
+                    createdAtMs = nowMs,
+                    attempts = 0,
+                    nextAttemptAtMs = 0L,
+                    lastError = null
                 )
             )
-            true
-        }
-        if (!track.isLocal && ytMusicClient.getCurrentSessionContext() != null) {
-            runCatching { ytMusicClient.setTrackLikeStatus(track.videoId, newLiked) }
+            processPendingLikeOps(nowMs = nowMs)
         }
         return newLiked
     }

@@ -119,6 +119,78 @@ class YouTubeMusicClient(
                 )
             }
         }
+
+        private fun extractCookieVal(cookies: String, key: String): String? {
+            return cookies.split(";")
+                .map { it.trim() }
+                .firstOrNull { it.startsWith("$key=") }
+                ?.substringAfter("=")
+                ?.takeIf { it.isNotBlank() }
+        }
+
+        private fun computeAuthSchemeHash(
+            scheme: String,
+            key: String,
+            origin: String,
+            timestamp: String
+        ): String {
+            val input = "$timestamp $key $origin"
+            val digest = MessageDigest.getInstance("SHA-1").digest(input.toByteArray(Charsets.UTF_8))
+            val hex = digest.joinToString("") { "%02x".format(it) }
+            return "$scheme ${timestamp}_$hex"
+        }
+
+        internal fun buildAuthorizationHeaderForSession(
+            cookies: String,
+            origin: String = ORIGIN,
+            timestampSec: Long = System.currentTimeMillis() / 1000L
+        ): String? {
+            val ts = timestampSec.toString()
+            val sapisid = extractCookieVal(cookies, "SAPISID")
+            val p1 = extractCookieVal(cookies, "__Secure-1PAPISID")
+            val p3 = extractCookieVal(cookies, "__Secure-3PAPISID")
+            val parts = mutableListOf<String>()
+            val mainKey = p3 ?: sapisid
+            if (mainKey != null) {
+                parts.add(computeAuthSchemeHash("SAPISIDHASH", mainKey, origin, ts))
+            }
+            if (p1 != null) {
+                parts.add(computeAuthSchemeHash("SAPISID1PHASH", p1, origin, ts))
+            }
+            if (p3 != null) {
+                parts.add(computeAuthSchemeHash("SAPISID3PHASH", p3, origin, ts))
+            }
+            return parts.takeIf { it.isNotEmpty() }?.joinToString(" ")
+        }
+
+        internal fun parseLikeActionResponse(httpCode: Int, rawBody: String): Boolean {
+            if (httpCode != 200) return false
+            if (rawBody.isBlank()) return false
+            val json = runCatching { JSONObject(rawBody) }.getOrNull() ?: return false
+            if (json.has("error") && json.opt("error") != null && json.opt("error") != JSONObject.NULL) {
+                return false
+            }
+            val actions = json.optJSONArray("actions")
+            if (actions != null) {
+                for (i in 0 until actions.length()) {
+                    val action = actions.optJSONObject(i) ?: continue
+                    val popupText = action.optJSONObject("addToToastAction")
+                        ?.optJSONObject("item")
+                        ?.optJSONObject("notificationTextRenderer")
+                        ?.optJSONObject("successResponseText")
+                        ?.optJSONArray("runs")
+                        ?.optJSONObject(0)
+                        ?.optString("text")
+                        .orEmpty()
+                    if (popupText.contains("error", ignoreCase = true) ||
+                        popupText.contains("failed", ignoreCase = true)
+                    ) {
+                        return false
+                    }
+                }
+            }
+            return true
+        }
     }
 
     private fun buildContextJson(): JSONObject {
@@ -282,6 +354,52 @@ class YouTubeMusicClient(
                 throw IllegalStateException("YouTube Music HTTP ${response.code}")
             }
             JSONObject(raw)
+        }
+    }
+
+    private suspend fun postRaw(
+        endpoint: String,
+        body: JSONObject
+    ): Pair<Int, String> = withContext(Dispatchers.IO) {
+        val payloadBody = JSONObject(body.toString())
+        payloadBody.put("context", buildContextJson())
+
+        val active = sessionContext
+        val clientVersion = active?.clientVersion?.ifBlank { DEFAULT_CLIENT_VERSION } ?: DEFAULT_CLIENT_VERSION
+        val visitor = active?.visitorData?.ifBlank { bootstrappedVisitorData } ?: bootstrappedVisitorData
+
+        val builder = Request.Builder()
+            .url("$BASE_URL$endpoint?prettyPrint=false")
+            .header("User-Agent", USER_AGENT)
+            .header("Origin", ORIGIN)
+            .header("Referer", "$ORIGIN/")
+            .header("Content-Type", "application/json")
+            .header("X-YouTube-Client-Name", "67")
+            .header("X-YouTube-Client-Version", clientVersion)
+
+        if (visitor.isNotBlank()) {
+            builder.header("X-Goog-Visitor-Id", visitor)
+        }
+
+        val cookies = active?.cookies
+        if (!cookies.isNullOrBlank()) {
+            builder.header("Cookie", cookies)
+            builder.header("X-Origin", ORIGIN)
+            builder.header("X-Goog-AuthUser", active.authUser.ifBlank { "0" })
+            if (active.delegatedSessionId.isNotBlank()) {
+                builder.header("X-Goog-PageId", active.delegatedSessionId)
+            }
+            buildAuthorizationHeader(cookies, ORIGIN)?.let { auth ->
+                builder.header("Authorization", auth)
+            }
+        }
+
+        val request = builder
+            .post(payloadBody.toString().toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+
+        httpClient.newCall(request).execute().use { response ->
+            response.code to response.body?.string().orEmpty()
         }
     }
 
@@ -455,9 +573,19 @@ class YouTubeMusicClient(
         ensureSessionBootstrapped()
         val endpoint = if (liked) "like/like" else "like/removelike"
         return runCatching {
-            post(endpoint, JSONObject().put("target", JSONObject().put("videoId", videoId)))
-            true
-        }.getOrDefault(false)
+            val (code, rawBody) = postRaw(endpoint, JSONObject().put("target", JSONObject().put("videoId", videoId)))
+            val ok = parseLikeActionResponse(code, rawBody)
+            if (!ok) {
+                val snippet = rawBody.take(180).replace("\n", " ")
+                runCatching { android.util.Log.w("YTLikes", "$endpoint [$videoId] rejected HTTP $code body=$snippet") }
+            } else {
+                runCatching { android.util.Log.i("YTLikes", "$endpoint [$videoId] HTTP $code OK") }
+            }
+            ok
+        }.getOrElse { err ->
+            runCatching { android.util.Log.w("YTLikes", "$endpoint [$videoId] exception: ${err.message}") }
+            false
+        }
     }
 
     suspend fun setCollectionLikeStatus(playlistId: String, saved: Boolean): Boolean {

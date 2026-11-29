@@ -178,6 +178,15 @@ fun SettingsScreen(
                 tag = "search_item_account"
             ),
             SettingsSearchEntry(
+                title = "Registrar reproducciones en el historial de YouTube Music",
+                subtitle = "Envía actividad oficial al reproducir con tu cuenta",
+                keywords = "registrar reproducciones historial youtube music playback tracker cpn",
+                icon = Icons.Rounded.Sync,
+                tileColor = Color(0xFFFF2D55),
+                targetPage = SettingsPage.ROOT,
+                tag = "search_item_yt_history_tracking"
+            ),
+            SettingsSearchEntry(
                 title = "Dolby Atmos y Audio Espacial",
                 subtitle = "Sonido envolvente, proyección 360° y AutoMix",
                 keywords = "dolby atmos espacial automix crossfade fundido mezcla",
@@ -268,9 +277,9 @@ fun SettingsScreen(
                 tag = "search_item_integrations"
             ),
             SettingsSearchEntry(
-                title = "Diagnóstico de portada animada",
-                subtitle = "Probar búsqueda oficial en Apple Music, token, candidatos y URLs",
-                keywords = "diagnostico probar portada animada canvas apple music spotify token log",
+                title = "Diagnóstico y sincronización con YouTube Music",
+                subtitle = "Portada animada, último historial, likes pendientes y pings de prueba",
+                keywords = "diagnostico probar portada animada canvas apple music spotify token log historial youtube music ping signatureTimestamp",
                 icon = Icons.Rounded.BugReport,
                 tileColor = Color(0xFF30D158),
                 targetPage = SettingsPage.DIAGNOSTICS,
@@ -594,6 +603,17 @@ fun SettingsScreen(
                                                     Text("Desconectar", color = accent)
                                                 }
                                             }
+                                            Spacer(Modifier.height(10.dp))
+                                            SettingsHairlineDivider(0.dp)
+                                            SettingsSwitchRow(
+                                                icon = Icons.Rounded.Sync,
+                                                tileColor = Color(0xFFFF2D55),
+                                                title = "Registrar reproducciones en el historial de YouTube Music",
+                                                subtitle = "Envía tu actividad de escucha al iniciar sesión",
+                                                checked = settings.ytHistoryTrackingEnabled,
+                                                tag = "settings_switch_yt_history_tracking",
+                                                onCheckedChange = { viewModel.setYtHistoryTrackingEnabled(it) }
+                                            )
                                         }
                                     }
                                 }
@@ -805,6 +825,7 @@ fun SettingsScreen(
                 )
 
                 SettingsPage.DIAGNOSTICS -> SettingsDiagnosticsPage(
+                    viewModel = viewModel,
                     settings = settings,
                     accent = accent,
                     bottomContentPadding = bottomContentPadding

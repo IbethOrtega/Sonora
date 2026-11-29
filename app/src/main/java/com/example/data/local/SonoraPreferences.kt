@@ -43,6 +43,10 @@ class SonoraPreferences(private val context: Context) {
     internal val appContext: Context
         get() = context.applicationContext
 
+    private val themeSyncPrefs by lazy {
+        context.applicationContext.getSharedPreferences(THEME_SYNC_PREFS, Context.MODE_PRIVATE)
+    }
+
     private object Keys {
         val AUDIO_QUALITY = stringPreferencesKey("audio_quality")
         val WIFI_AUDIO_QUALITY = stringPreferencesKey("wifi_audio_quality")
@@ -101,6 +105,10 @@ class SonoraPreferences(private val context: Context) {
         val UPDATE_WIFI_ONLY = booleanPreferencesKey("update_wifi_only")
         val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
         val SKIPPED_UPDATE_TAG = stringPreferencesKey("skipped_update_tag")
+
+        val YT_HISTORY_TRACKING_ENABLED = booleanPreferencesKey("yt_history_tracking_enabled")
+        val LAST_YT_HISTORY_SYNC_MS = longPreferencesKey("last_yt_history_sync_ms")
+        val LAST_YT_LIKES_SYNC_MS = longPreferencesKey("last_yt_likes_sync_ms")
     }
 
     val updatePrefsFlow: Flow<UpdatePrefs> = context.dataStore.data
@@ -199,9 +207,62 @@ class SonoraPreferences(private val context: Context) {
                 djVoiceName = com.example.model.DjVoiceCatalog.normalizeOrDefault(prefs[Keys.DJ_VOICE_NAME]),
                 djDeviceVoiceName = prefs[Keys.DJ_DEVICE_VOICE_NAME].orEmpty(),
                 djDeviceSpeechRate = (prefs[Keys.DJ_DEVICE_SPEECH_RATE] ?: 1.0f).coerceIn(0.7f, 1.4f),
-                djDevicePitch = (prefs[Keys.DJ_DEVICE_PITCH] ?: 1.03f).coerceIn(0.7f, 1.4f)
-            )
+                djDevicePitch = (prefs[Keys.DJ_DEVICE_PITCH] ?: 1.03f).coerceIn(0.7f, 1.4f),
+                ytHistoryTrackingEnabled = prefs[Keys.YT_HISTORY_TRACKING_ENABLED] ?: true
+            ).also { resolved ->
+                syncThemeCache(
+                    accentPreset = resolved.accentPreset,
+                    customAccentHex = resolved.customAccentHex,
+                    glassStyle = resolved.glassStyle
+                )
+            }
         }
+
+    fun readInitialSettingsSnapshot(): SonoraSettings {
+        val presetName = themeSyncPrefs.getString(SYNC_KEY_ACCENT_PRESET, null)
+        val preset = presetName
+            ?.let { runCatching { AccentPreset.valueOf(it) }.getOrNull() }
+            ?: AccentPreset.CRIMSON
+        val customHex = if (themeSyncPrefs.contains(SYNC_KEY_CUSTOM_ACCENT_HEX)) {
+            themeSyncPrefs.getLong(SYNC_KEY_CUSTOM_ACCENT_HEX, 0L).takeIf { it != 0L }
+        } else {
+            null
+        }
+        val glassStyle = themeSyncPrefs.getString(SYNC_KEY_GLASS_STYLE, null)
+            ?.let { runCatching { GlassStyle.valueOf(it) }.getOrNull() }
+            ?: GlassStyle.LIQUID
+        return SonoraSettings(
+            accentPreset = preset,
+            customAccentHex = customHex,
+            glassStyle = glassStyle
+        )
+    }
+
+    private fun syncThemeCache(
+        accentPreset: AccentPreset? = null,
+        customAccentHex: Long? = null,
+        clearCustomAccent: Boolean = false,
+        glassStyle: GlassStyle? = null
+    ) {
+        val editor = themeSyncPrefs.edit()
+        var dirty = false
+        if (accentPreset != null) {
+            editor.putString(SYNC_KEY_ACCENT_PRESET, accentPreset.name)
+            dirty = true
+        }
+        if (clearCustomAccent) {
+            editor.remove(SYNC_KEY_CUSTOM_ACCENT_HEX)
+            dirty = true
+        } else if (customAccentHex != null && customAccentHex != 0L) {
+            editor.putLong(SYNC_KEY_CUSTOM_ACCENT_HEX, customAccentHex)
+            dirty = true
+        }
+        if (glassStyle != null) {
+            editor.putString(SYNC_KEY_GLASS_STYLE, glassStyle.name)
+            dirty = true
+        }
+        if (dirty) editor.apply()
+    }
 
     suspend fun setAudioQuality(quality: AudioQuality) {
         context.dataStore.edit {
@@ -274,6 +335,7 @@ class SonoraPreferences(private val context: Context) {
     }
 
     suspend fun setAccentPreset(preset: AccentPreset) {
+        syncThemeCache(accentPreset = preset, clearCustomAccent = true)
         context.dataStore.edit {
             it[Keys.ACCENT_PRESET] = preset.name
             it.remove(Keys.CUSTOM_ACCENT_HEX)
@@ -281,6 +343,7 @@ class SonoraPreferences(private val context: Context) {
     }
 
     suspend fun setCustomAccentHex(colorHex: Long) {
+        syncThemeCache(customAccentHex = colorHex)
         context.dataStore.edit {
             it[Keys.CUSTOM_ACCENT_HEX] = colorHex
         }
@@ -332,6 +395,10 @@ class SonoraPreferences(private val context: Context) {
 
     companion object {
         const val UPDATE_CHECK_INTERVAL_MS: Long = 6L * 60L * 60L * 1000L
+        private const val THEME_SYNC_PREFS = "sonora_theme_sync_cache"
+        private const val SYNC_KEY_ACCENT_PRESET = "accent_preset"
+        private const val SYNC_KEY_CUSTOM_ACCENT_HEX = "custom_accent_hex"
+        private const val SYNC_KEY_GLASS_STYLE = "glass_style"
 
         private val eqJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
@@ -404,6 +471,7 @@ class SonoraPreferences(private val context: Context) {
     }
 
     suspend fun setGlassStyle(style: GlassStyle) {
+        syncThemeCache(glassStyle = style)
         context.dataStore.edit { it[Keys.GLASS_STYLE] = style.name }
     }
 
@@ -546,6 +614,38 @@ class SonoraPreferences(private val context: Context) {
             } else {
                 prefs[Keys.SKIPPED_UPDATE_TAG] = trimmed
             }
+        }
+    }
+
+    suspend fun setYtHistoryTrackingEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.YT_HISTORY_TRACKING_ENABLED] = enabled
+        }
+    }
+
+    suspend fun getLastYtHistorySyncMs(): Long {
+        val prefs = context.dataStore.data
+            .catch { err -> if (err is IOException) emit(emptyPreferences()) else throw err }
+            .first()
+        return (prefs[Keys.LAST_YT_HISTORY_SYNC_MS] ?: 0L).coerceAtLeast(0L)
+    }
+
+    suspend fun setLastYtHistorySyncMs(timestampMs: Long) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.LAST_YT_HISTORY_SYNC_MS] = timestampMs.coerceAtLeast(0L)
+        }
+    }
+
+    suspend fun getLastYtLikesSyncMs(): Long {
+        val prefs = context.dataStore.data
+            .catch { err -> if (err is IOException) emit(emptyPreferences()) else throw err }
+            .first()
+        return (prefs[Keys.LAST_YT_LIKES_SYNC_MS] ?: 0L).coerceAtLeast(0L)
+    }
+
+    suspend fun setLastYtLikesSyncMs(timestampMs: Long) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.LAST_YT_LIKES_SYNC_MS] = timestampMs.coerceAtLeast(0L)
         }
     }
 }

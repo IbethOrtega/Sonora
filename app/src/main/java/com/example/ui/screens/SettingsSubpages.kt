@@ -62,6 +62,7 @@ import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.SpatialAudio
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SurroundSound
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -127,6 +128,9 @@ import com.example.data.local.DownloadedTrackEntity
 import com.example.data.local.SpotifyCanvasCredentialsStore
 import com.example.data.local.UpdatePrefs
 import com.example.data.network.CanvasRepository
+import com.example.data.network.PlaybackTestPingResult
+import com.example.data.network.PlaybackTrackerDiagnostics
+import com.example.data.repository.YouTubeSyncDiagnostics
 import com.example.model.AccentPreset
 import com.example.model.AppIconVariant
 import com.example.model.AudioQuality
@@ -2812,6 +2816,7 @@ internal fun ColorSpectrumSlider(
 
 @Composable
 internal fun SettingsDiagnosticsPage(
+    viewModel: SonoraViewModel? = null,
     settings: SonoraSettings,
     accent: Color,
     bottomContentPadding: Dp
@@ -2819,6 +2824,18 @@ internal fun SettingsDiagnosticsPage(
     val context = LocalContext.current
     val palette = LocalSonoraPalette.current
     val scope = rememberCoroutineScope()
+
+    val ytSyncDiag by (viewModel?.youtubeSyncDiagnostics?.collectAsState()
+        ?: remember { mutableStateOf(YouTubeSyncDiagnostics()) })
+    val pendingLikeOpsCount by (viewModel?.pendingLikeOpsCount?.collectAsState()
+        ?: remember { mutableIntStateOf(0) })
+    val trackerDiag by (viewModel?.playbackTrackerDiagnostics?.collectAsState()
+        ?: remember { mutableStateOf(PlaybackTrackerDiagnostics()) })
+    val isSyncingYt by (viewModel?.isSyncingYt?.collectAsState()
+        ?: remember { mutableStateOf(false) })
+
+    var isSendingTestPing by remember { mutableStateOf(false) }
+    var testPingResult by remember { mutableStateOf<PlaybackTestPingResult?>(null) }
 
     var titleInput by remember { mutableStateOf("Style (Taylor's Version)") }
     var artistInput by remember { mutableStateOf("Taylor Swift") }
@@ -2832,6 +2849,203 @@ internal fun SettingsDiagnosticsPage(
             .testTag("settings_diagnostics_page"),
         contentPadding = PaddingValues(bottom = bottomContentPadding)
     ) {
+        item {
+            SettingsSectionTitle("Sincronización con YouTube Music")
+            GlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .testTag("diag_ytm_sync_card"),
+                shape = RoundedCornerShape(20.dp),
+                borderWidth = 0.dp
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val dateFmt = remember { SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.getDefault()) }
+                    val timeFmt = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
+
+                    val lastHistoryLabel = if (ytSyncDiag.lastHistorySyncAtMs > 0L) {
+                        dateFmt.format(Date(ytSyncDiag.lastHistorySyncAtMs))
+                    } else {
+                        "Nunca"
+                    }
+                    val sigLabel = when {
+                        trackerDiag.signatureTimestampValid && trackerDiag.signatureTimestamp != null ->
+                            "Válido (${trackerDiag.signatureTimestamp})"
+                        trackerDiag.signatureTimestamp != null ->
+                            "Revisar (${trackerDiag.signatureTimestamp})"
+                        else -> "Sin obtener aún"
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        SettingsIconTile(icon = Icons.Rounded.Sync, tileColor = Color(0xFFFF2D55))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Historial y Me gusta de YouTube Music",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = SonoraTextPrimary
+                            )
+                            Text(
+                                text = if (settings.ytHistoryTrackingEnabled) {
+                                    "Registro automático de reproducciones activo"
+                                } else {
+                                    "Registro de reproducciones desactivado"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = SonoraTextSecondary
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(color = SettingsDividerColor)
+                    DiagnosticKvRow("Última sincronización de historial", lastHistoryLabel)
+                    DiagnosticKvRow("Canciones nuevas añadidas", "${ytSyncDiag.lastHistoryInsertedCount}")
+                    DiagnosticKvRow("Operaciones de Me gusta pendientes", "$pendingLikeOpsCount")
+                    DiagnosticKvRow("signatureTimestamp", sigLabel)
+                    if (trackerDiag.clientVersion.isNotBlank()) {
+                        DiagnosticKvRow("Cliente WEB_REMIX", trackerDiag.clientVersion)
+                    }
+                    if (!ytSyncDiag.lastHistoryError.isNullOrBlank()) {
+                        Text(
+                            text = "Error historial: ${ytSyncDiag.lastHistoryError}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFFF453A)
+                        )
+                    }
+                    if (!ytSyncDiag.lastLikeError.isNullOrBlank()) {
+                        Text(
+                            text = "Error Me gusta: ${ytSyncDiag.lastLikeError}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFFF453A)
+                        )
+                    }
+                    if (!trackerDiag.lastWarning.isNullOrBlank()) {
+                        Text(
+                            text = "Aviso tracker: ${trackerDiag.lastWarning}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFFFB300)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { viewModel?.syncYouTubeHistoryAndLikesNow() },
+                            enabled = viewModel != null && !isSyncingYt,
+                            border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.18f)),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp)
+                                .testTag("diag_sync_yt_now_button")
+                        ) {
+                            Text(
+                                text = if (isSyncingYt) "Sincronizando..." else "Sincronizar ahora",
+                                color = SonoraTextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Button(
+                            onClick = {
+                                val vm = viewModel ?: return@Button
+                                if (isSendingTestPing) return@Button
+                                isSendingTestPing = true
+                                scope.launch {
+                                    testPingResult = vm.sendTestPlaybackPing()
+                                    isSendingTestPing = false
+                                }
+                            },
+                            enabled = viewModel != null && !isSendingTestPing,
+                            colors = ButtonDefaults.buttonColors(containerColor = accent),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp)
+                                .testTag("diag_send_test_ping_button")
+                        ) {
+                            Text(
+                                text = if (isSendingTestPing) "Enviando..." else "Ping de prueba",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "Usa \"Ping de prueba\" mientras suena una canción de YouTube para verificar /player y videostats con la canción actual.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SonoraTextTertiary
+                    )
+
+                    testPingResult?.let { res ->
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (res.success) SonoraSuccess.copy(alpha = 0.15f) else Color(0xFFFF453A).copy(alpha = 0.15f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "${if (res.success) "OK" else "Error"} (HTTP ${res.httpCode}): ${res.message}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = SonoraTextPrimary,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+
+                    if (trackerDiag.recentPings.isNotEmpty()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "Últimos ${trackerDiag.recentPings.size} pings (Logcat: YTHistory)",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = SonoraTextPrimary
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.Black.copy(alpha = 0.35f))
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            trackerDiag.recentPings.forEach { ping ->
+                                val stsTag = if (ping.signatureTimestampValid) "sts OK" else "sts N/D"
+                                val codeColor = if (ping.httpCode in 200..299) SonoraSuccess else Color(0xFFFF453A)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "${timeFmt.format(Date(ping.timestampMs))} · ${ping.pingType.label} · ${ping.trackTitle.ifBlank { ping.videoId }}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                        color = SonoraTextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = "${ping.httpCode} · $stsTag",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                        color = codeColor
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+        }
+
         item {
             SettingsSectionTitle("Prueba de portada animada")
             GlassCard(

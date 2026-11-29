@@ -104,7 +104,8 @@ class PlayerController(
     private val preferences: SonoraPreferences,
     private val offlineDownloadManager: OfflineDownloadManager? = null,
     private val localMusicRepository: LocalMusicRepository? = null,
-    private val integrationsManager: IntegrationsManager? = null
+    private val integrationsManager: IntegrationsManager? = null,
+    private val playbackTracker: com.example.data.network.PlaybackTracker? = null
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var controllerFuture: ListenableFuture<MediaController>? = null
@@ -138,6 +139,7 @@ class PlayerController(
     private var trackStartedAtSec: Long = 0L
     private var nowPlayingSentKey: String? = null
     private var scrobbledKey: String? = null
+    private var trackedPlayKey: String? = null
     private var lastQueuePersistWallMs: Long = 0L
     private var pendingRestoredPositionMs: Long? = null
     private var activeSourcePlaylistId: Long? = null
@@ -284,6 +286,10 @@ class PlayerController(
                     nowPlayingSentKey = key
                     scope.launch { integrationsManager?.dispatchNowPlaying(latestSettings, active) }
                 }
+                if (trackedPlayKey != key) {
+                    trackedPlayKey = key
+                    playbackTracker?.startTracking(active, latestSettings.ytHistoryTrackingEnabled)
+                }
             }
             if (isPlaying) {
                 startProgressLoop()
@@ -295,6 +301,7 @@ class PlayerController(
                     _positionMs.value = livePos
                     _state.update { it.copy(positionMs = livePos) }
                 }
+                playbackTracker?.onPaused(active?.videoId, activeListenedMs / 1000L)
                 scope.launch { listeningRecorder.flush() }
                 persistQueueStateSync()
             }
@@ -327,6 +334,7 @@ class PlayerController(
                 bufferingWatchdogJob?.cancel()
             }
             if (playbackState == Player.STATE_ENDED) {
+                playbackTracker?.finishTracking(_state.value.currentTrack?.videoId, activeListenedMs / 1000L)
                 if (_sleepAfterCurrentTrack.value) {
                     _sleepAfterCurrentTrack.value = false
                     controller?.pause()
@@ -620,6 +628,7 @@ class PlayerController(
     }
 
     fun release() {
+        playbackTracker?.finishTracking(_state.value.currentTrack?.videoId, activeListenedMs / 1000L)
         persistQueueStateSync()
         scope.launch { listeningRecorder.flush() }
         controllerSyncTimeoutJob?.cancel()
@@ -1463,6 +1472,12 @@ class PlayerController(
     }
 
     private fun onActiveTrackChanged(track: Track, index: Int) {
+        val previousTrack = _state.value.currentTrack
+        val previousListenedSec = activeListenedMs / 1000L
+        if (previousTrack != null && trackedPlayKey != null) {
+            playbackTracker?.finishTracking(previousTrack.videoId, previousListenedSec)
+        }
+        trackedPlayKey = null
         preCuedAutoMixKey = null
         triggeredAutoMixKey = null
         activeListenedMs = 0L
@@ -1470,6 +1485,10 @@ class PlayerController(
         trackStartedAtSec = System.currentTimeMillis() / 1000L
         nowPlayingSentKey = null
         scrobbledKey = null
+        if (_state.value.isPlaying || mediaController?.isPlaying == true) {
+            trackedPlayKey = "$index:${track.videoId}"
+            playbackTracker?.startTracking(track, latestSettings.ytHistoryTrackingEnabled)
+        }
         scope.launch {
             listeningRecorder.onTrackChanged(track, index, _state.value.isPlaying)
         }
@@ -2029,6 +2048,11 @@ class PlayerController(
                         val track = _state.value.currentTrack
                         val idx = _state.value.currentIndex
                         if (track != null) {
+                            playbackTracker?.onProgressTick(
+                                videoId = track.videoId,
+                                listenedSeconds = activeListenedMs / 1000L,
+                                isPlaying = true
+                            )
                             listeningRecorder.onSampleTick(
                                 track = track,
                                 queueIndex = idx,
