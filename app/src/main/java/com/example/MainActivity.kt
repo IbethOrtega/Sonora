@@ -1,13 +1,19 @@
 package com.example
 
 import android.Manifest
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.webkit.CookieManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -16,6 +22,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -23,6 +31,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +46,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -52,12 +63,17 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -84,11 +100,14 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
 import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -145,6 +164,8 @@ import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SpotifyImportSheet
 import com.example.ui.screens.YouTubeSignInScreen
 import com.example.ui.screens.YtLikedSongsScreen
+import com.example.data.network.GitHubUpdateChecker
+import com.example.data.network.InAppUpdateInstallBus
 import com.example.ui.theme.LocalSonoraAccent
 import com.example.ui.theme.LocalSonoraAccentSecondary
 import com.example.ui.theme.SonoraGlassBorderBottom
@@ -153,6 +174,40 @@ import com.example.ui.theme.SonoraTextPrimary
 import com.example.ui.theme.SonoraTextSecondary
 import com.example.ui.theme.SonoraTheme
 import com.example.ui.viewmodel.SonoraViewModel
+import com.example.ui.viewmodel.UpdateDialogUiState
+import com.example.ui.viewmodel.UpdateInstallPhase
+
+class UpdateInstallReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        when (status) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                val confirmIntent = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
+                if (confirmIntent != null) {
+                    InAppUpdateInstallBus.dispatchPendingUserAction(context, confirmIntent)
+                }
+            }
+            PackageInstaller.STATUS_SUCCESS -> {
+                GitHubUpdateChecker.deleteAllCachedUpdateFiles(context)
+                InAppUpdateInstallBus.emitSuccess()
+                val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+                if (launchIntent != null) {
+                    launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                    runCatching { context.startActivity(launchIntent) }
+                }
+            }
+            PackageInstaller.STATUS_FAILURE_ABORTED -> {
+                InAppUpdateInstallBus.emitAborted()
+            }
+            else -> {
+                val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
+                    ?.takeIf { it.isNotBlank() }
+                    ?: "No se pudo completar la instalación ($status)."
+                InAppUpdateInstallBus.emitFailure(msg)
+            }
+        }
+    }
+}
 
 class MainActivity : ComponentActivity() {
 
@@ -327,15 +382,61 @@ private fun SonoraAppShell(
     val localTracks by viewModel.localTracks.collectAsState()
     val downloadedTracks by viewModel.downloadedTracks.collectAsState()
 
+    val updateDialogState by viewModel.updateDialogState.collectAsState()
+    val openUnknownSourcesNonce by viewModel.openUnknownSourcesNonce.collectAsState()
+
+    val unknownSourcesLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        viewModel.onReturnedFromUnknownSourcesSettings()
+    }
+
+    LaunchedEffect(openUnknownSourcesNonce) {
+        if (openUnknownSourcesNonce > 0L && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:${context.packageName}")
+            )
+            runCatching { unknownSourcesLauncher.launch(intent) }
+                .onFailure {
+                    runCatching {
+                        unknownSourcesLauncher.launch(
+                            Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.parse("package:${context.packageName}")
+                            )
+                        )
+                    }
+                }
+        }
+    }
+
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, viewModel) {
+    DisposableEffect(lifecycleOwner, viewModel, context) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_START) {
-                viewModel.onAppForegrounded()
+            when (event) {
+                Lifecycle.Event.ON_START -> viewModel.onAppForegrounded()
+                Lifecycle.Event.ON_RESUME -> {
+                    InAppUpdateInstallBus.foregroundConfirmHandler = { confirmIntent ->
+                        runCatching { context.startActivity(confirmIntent) }
+                            .onFailure {
+                                confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                runCatching { context.startActivity(confirmIntent) }
+                            }
+                    }
+                    viewModel.onReturnedFromUnknownSourcesSettings()
+                }
+                Lifecycle.Event.ON_PAUSE -> {
+                    InAppUpdateInstallBus.foregroundConfirmHandler = null
+                }
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        onDispose {
+            InAppUpdateInstallBus.foregroundConfirmHandler = null
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
 
     LaunchedEffect(optionsTarget?.track?.videoId) {
@@ -1265,6 +1366,26 @@ private fun SonoraAppShell(
                 onClose = { showYouTubeSignIn = false }
             )
         }
+
+        // In-App Update Liquid Glass Modal
+        AnimatedVisibility(
+            visible = updateDialogState != null,
+            enter = fadeIn() + scaleIn(initialScale = 0.94f),
+            exit = fadeOut() + scaleOut(targetScale = 0.94f)
+        ) {
+            updateDialogState?.let { dialogState ->
+                InAppUpdateGlassDialog(
+                    state = dialogState,
+                    accent = accent,
+                    onUpdateNow = { viewModel.startInAppUpdate() },
+                    onConfirmMobileData = { viewModel.startInAppUpdate(bypassWifiCheck = true) },
+                    onCancelDownload = { viewModel.cancelUpdateDownload() },
+                    onOpenUnknownSourcesSettings = { viewModel.requestUnknownSourcesSettings() },
+                    onLater = { viewModel.dismissUpdateDialogLater() },
+                    onSkipVersion = { viewModel.skipCurrentUpdateVersion() }
+                )
+            }
+        }
     }
 
     // Spotify Playlist Importer Modal Sheet
@@ -1492,6 +1613,380 @@ private fun GlassBottomTabBar(
                     color = contentColor,
                     maxLines = 1
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun InAppUpdateGlassDialog(
+    state: UpdateDialogUiState,
+    accent: Color,
+    onUpdateNow: () -> Unit,
+    onConfirmMobileData: () -> Unit,
+    onCancelDownload: () -> Unit,
+    onOpenUnknownSourcesSettings: () -> Unit,
+    onLater: () -> Unit,
+    onSkipVersion: () -> Unit
+) {
+    val uriHandler = LocalUriHandler.current
+    val phase = state.phase
+    val canDismissWithBack = phase !is UpdateInstallPhase.Verifying && phase !is UpdateInstallPhase.Installing
+
+    BackHandler(enabled = canDismissWithBack) {
+        onLater()
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.56f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) {
+                if (phase is UpdateInstallPhase.Available ||
+                    phase is UpdateInstallPhase.ConfirmMobileData ||
+                    phase is UpdateInstallPhase.Error ||
+                    phase is UpdateInstallPhase.SignatureMismatch
+                ) {
+                    onLater()
+                }
+            }
+            .padding(horizontal = 20.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 460.dp)
+                .sonoraLiquidGlassSurface(
+                    shape = RoundedCornerShape(28.dp),
+                    blurRadius = 8.dp,
+                    surfaceAlpha = 0.72f,
+                    fallbackAlphaTop = 0.72f,
+                    fallbackAlphaBottom = 0.72f
+                )
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) {}
+                .padding(22.dp)
+                .testTag("in_app_update_glass_dialog"),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            CompositionLocalProvider(LocalSonoraBackdrop provides null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(accent.copy(alpha = 0.22f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SystemUpdate,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Nueva versión disponible",
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            color = SonoraTextPrimary
+                        )
+                        Text(
+                            text = "Versión ${state.release.tagName} • Actual v${BuildConfig.VERSION_NAME}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SonoraTextSecondary
+                        )
+                    }
+                }
+
+                val notesText = state.release.notes.trim().ifBlank {
+                    "Mejoras de rendimiento, estabilidad y reproducción."
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp, max = 200.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.White.copy(alpha = 0.06f))
+                        .border(0.5.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(16.dp))
+                        .verticalScroll(rememberScrollState())
+                        .padding(14.dp)
+                ) {
+                    Text(
+                        text = notesText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = SonoraTextSecondary
+                    )
+                }
+
+                when (phase) {
+                    UpdateInstallPhase.Available -> {
+                        Button(
+                            onClick = onUpdateNow,
+                            colors = ButtonDefaults.buttonColors(containerColor = accent),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("update_dialog_update_now")
+                        ) {
+                            Text("Actualizar ahora", fontWeight = FontWeight.SemiBold)
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = onLater,
+                                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.18f)),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("update_dialog_later")
+                            ) {
+                                Text("Más tarde", color = SonoraTextPrimary)
+                            }
+                            TextButton(
+                                onClick = onSkipVersion,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("update_dialog_skip")
+                            ) {
+                                Text("Omitir esta versión", color = SonoraTextSecondary, maxLines = 1)
+                            }
+                        }
+                    }
+
+                    UpdateInstallPhase.ConfirmMobileData -> {
+                        Text(
+                            text = "No estás conectado a Wi-Fi. ¿Deseas descargar la actualización usando datos móviles?",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = SonoraTextPrimary
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = onLater,
+                                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.18f)),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                            ) {
+                                Text("Cancelar", color = SonoraTextPrimary)
+                            }
+                            Button(
+                                onClick = onConfirmMobileData,
+                                colors = ButtonDefaults.buttonColors(containerColor = accent),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                            ) {
+                                Text("Continuar con datos")
+                            }
+                        }
+                    }
+
+                    is UpdateInstallPhase.Downloading -> {
+                        if (phase.totalBytes > 0L) {
+                            LinearProgressIndicator(
+                                progress = { phase.progress },
+                                color = accent,
+                                trackColor = Color.White.copy(alpha = 0.14f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(CircleShape)
+                            )
+                            val downloadedMb = phase.downloadedBytes / (1024f * 1024f)
+                            val totalMb = phase.totalBytes / (1024f * 1024f)
+                            val pct = (phase.progress * 100).toInt().coerceIn(0, 100)
+                            Text(
+                                text = String.format("Descargando... %d%% (%.1f / %.1f MB)", pct, downloadedMb, totalMb),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = SonoraTextSecondary
+                            )
+                        } else {
+                            LinearProgressIndicator(
+                                color = accent,
+                                trackColor = Color.White.copy(alpha = 0.14f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(CircleShape)
+                            )
+                            val downloadedMb = phase.downloadedBytes / (1024f * 1024f)
+                            Text(
+                                text = String.format("Descargando... %.1f MB", downloadedMb),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = SonoraTextSecondary
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = onCancelDownload,
+                            border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.18f)),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                        ) {
+                            Text("Cancelar descarga", color = SonoraTextPrimary)
+                        }
+                    }
+
+                    UpdateInstallPhase.Verifying -> {
+                        LinearProgressIndicator(
+                            color = accent,
+                            trackColor = Color.White.copy(alpha = 0.14f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(CircleShape)
+                        )
+                        Text(
+                            text = "Verificando integridad y firma del paquete...",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SonoraTextSecondary
+                        )
+                    }
+
+                    UpdateInstallPhase.NeedsUnknownSourcesPermission -> {
+                        Text(
+                            text = "Sonora necesita permiso para instalar aplicaciones y aplicar la actualización.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = SonoraTextPrimary
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = onLater,
+                                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.18f)),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                            ) {
+                                Text("Más tarde", color = SonoraTextPrimary)
+                            }
+                            Button(
+                                onClick = onOpenUnknownSourcesSettings,
+                                colors = ButtonDefaults.buttonColors(containerColor = accent),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                            ) {
+                                Text("Permitir")
+                            }
+                        }
+                    }
+
+                    UpdateInstallPhase.Installing,
+                    UpdateInstallPhase.AwaitingSystemConfirm -> {
+                        LinearProgressIndicator(
+                            color = accent,
+                            trackColor = Color.White.copy(alpha = 0.14f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(CircleShape)
+                        )
+                        Text(
+                            text = if (phase is UpdateInstallPhase.AwaitingSystemConfirm) {
+                                "Confirma la instalación en la ventana de Android..."
+                            } else {
+                                "Preparando sesión de instalación..."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SonoraTextSecondary
+                        )
+                    }
+
+                    is UpdateInstallPhase.SignatureMismatch -> {
+                        Text(
+                            text = "La firma no coincide, instálala manualmente desde GitHub",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = SonoraTextPrimary
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = onLater,
+                                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.18f)),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                            ) {
+                                Text("Cerrar", color = SonoraTextPrimary)
+                            }
+                            Button(
+                                onClick = { runCatching { uriHandler.openUri(phase.releaseUrl) } },
+                                colors = ButtonDefaults.buttonColors(containerColor = accent),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                            ) {
+                                Text("Abrir GitHub")
+                            }
+                        }
+                    }
+
+                    is UpdateInstallPhase.Error -> {
+                        Text(
+                            text = phase.message,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = SonoraTextPrimary
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = onLater,
+                                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.18f)),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                            ) {
+                                Text("Cerrar", color = SonoraTextPrimary)
+                            }
+                            if (phase.allowRetry) {
+                                Button(
+                                    onClick = onUpdateNow,
+                                    colors = ButtonDefaults.buttonColors(containerColor = accent),
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                ) {
+                                    Text("Reintentar")
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

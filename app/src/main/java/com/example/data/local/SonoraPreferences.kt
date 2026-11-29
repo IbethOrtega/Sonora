@@ -23,6 +23,7 @@ import com.example.model.PlayerBackdropStyle
 import com.example.model.SonoraSettings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -30,7 +31,17 @@ import java.io.IOException
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "sonora_settings")
 
+data class UpdatePrefs(
+    val autoCheckOnLaunch: Boolean = true,
+    val wifiOnlyDownload: Boolean = true,
+    val lastCheckAtMs: Long = 0L,
+    val skippedTag: String = ""
+)
+
 class SonoraPreferences(private val context: Context) {
+
+    internal val appContext: Context
+        get() = context.applicationContext
 
     private object Keys {
         val AUDIO_QUALITY = stringPreferencesKey("audio_quality")
@@ -85,7 +96,27 @@ class SonoraPreferences(private val context: Context) {
         val DJ_DEVICE_VOICE_NAME = stringPreferencesKey("dj_device_voice_name")
         val DJ_DEVICE_SPEECH_RATE = floatPreferencesKey("dj_device_speech_rate")
         val DJ_DEVICE_PITCH = floatPreferencesKey("dj_device_pitch")
+
+        val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
+        val UPDATE_WIFI_ONLY = booleanPreferencesKey("update_wifi_only")
+        val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
+        val SKIPPED_UPDATE_TAG = stringPreferencesKey("skipped_update_tag")
     }
+
+    val updatePrefsFlow: Flow<UpdatePrefs> = context.dataStore.data
+        .catch { err ->
+            if (err is IOException) emit(emptyPreferences()) else throw err
+        }
+        .map { prefs ->
+            UpdatePrefs(
+                autoCheckOnLaunch = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
+                wifiOnlyDownload = prefs[Keys.UPDATE_WIFI_ONLY] ?: true,
+                lastCheckAtMs = (prefs[Keys.LAST_UPDATE_CHECK_MS] ?: 0L).coerceAtLeast(0L),
+                skippedTag = prefs[Keys.SKIPPED_UPDATE_TAG].orEmpty()
+            )
+        }
+
+    suspend fun getUpdatePrefs(): UpdatePrefs = updatePrefsFlow.first()
 
     val settingsFlow: Flow<SonoraSettings> = context.dataStore.data
         .catch { err ->
@@ -300,7 +331,30 @@ class SonoraPreferences(private val context: Context) {
     }
 
     companion object {
+        const val UPDATE_CHECK_INTERVAL_MS: Long = 6L * 60L * 60L * 1000L
+
         private val eqJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+        fun shouldRunAutomaticUpdateCheck(
+            autoCheckEnabled: Boolean,
+            lastCheckAtMs: Long,
+            nowMs: Long
+        ): Boolean {
+            if (!autoCheckEnabled) return false
+            if (lastCheckAtMs <= 0L) return true
+            val elapsed = nowMs - lastCheckAtMs
+            return elapsed >= UPDATE_CHECK_INTERVAL_MS
+        }
+
+        fun normalizeVersionTag(tag: String): String {
+            return tag.trim().removePrefix("v").removePrefix("V").trim()
+        }
+
+        fun isTagSkipped(remoteTag: String, skippedTag: String): Boolean {
+            val remote = normalizeVersionTag(remoteTag)
+            val skipped = normalizeVersionTag(skippedTag)
+            return remote.isNotEmpty() && skipped.isNotEmpty() && remote.equals(skipped, ignoreCase = true)
+        }
 
         fun parseDeviceEqProfiles(raw: String): Map<String, DeviceEqProfile> {
             if (raw.isBlank()) return emptyMap()
@@ -463,6 +517,35 @@ class SonoraPreferences(private val context: Context) {
     suspend fun setDjDevicePitch(pitch: Float) {
         context.dataStore.edit { prefs ->
             prefs[Keys.DJ_DEVICE_PITCH] = pitch.coerceIn(0.7f, 1.4f)
+        }
+    }
+
+    suspend fun setAutoCheckUpdates(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.AUTO_CHECK_UPDATES] = enabled
+        }
+    }
+
+    suspend fun setUpdateWifiOnly(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.UPDATE_WIFI_ONLY] = enabled
+        }
+    }
+
+    suspend fun setLastUpdateCheckAtMs(timestampMs: Long) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.LAST_UPDATE_CHECK_MS] = timestampMs.coerceAtLeast(0L)
+        }
+    }
+
+    suspend fun setSkippedUpdateTag(tag: String) {
+        context.dataStore.edit { prefs ->
+            val trimmed = tag.trim()
+            if (trimmed.isEmpty()) {
+                prefs.remove(Keys.SKIPPED_UPDATE_TAG)
+            } else {
+                prefs[Keys.SKIPPED_UPDATE_TAG] = trimmed
+            }
         }
     }
 }

@@ -125,6 +125,7 @@ import com.example.BuildConfig
 import com.example.R
 import com.example.data.local.DownloadedTrackEntity
 import com.example.data.local.SpotifyCanvasCredentialsStore
+import com.example.data.local.UpdatePrefs
 import com.example.data.network.CanvasRepository
 import com.example.model.AccentPreset
 import com.example.model.AppIconVariant
@@ -2414,6 +2415,7 @@ internal fun SettingsIntegrationsPage(
 internal fun SettingsAboutPage(
     viewModel: SonoraViewModel,
     updateCheckState: UpdateCheckUiState,
+    updatePrefs: UpdatePrefs,
     accent: Color,
     bottomContentPadding: Dp,
     onStatusBanner: (String) -> Unit
@@ -2519,7 +2521,28 @@ internal fun SettingsAboutPage(
                         }
                     }
 
-                    Spacer(Modifier.height(14.dp))
+                    SettingsHairlineDivider(0.dp)
+                    SettingsSwitchRow(
+                        icon = Icons.Rounded.SystemUpdate,
+                        tileColor = accent,
+                        title = "Buscar actualizaciones al abrir",
+                        subtitle = "Revisa como máximo una vez cada 6 horas",
+                        checked = updatePrefs.autoCheckOnLaunch,
+                        tag = "about_auto_check_updates_switch",
+                        onCheckedChange = { viewModel.setAutoCheckUpdates(it) }
+                    )
+                    SettingsHairlineDivider(58.dp)
+                    SettingsSwitchRow(
+                        icon = Icons.Rounded.Wifi,
+                        tileColor = Color(0xFF0A84FF),
+                        title = "Descargar solo con Wi-Fi",
+                        subtitle = "Pregunta antes si estás usando datos móviles",
+                        checked = updatePrefs.wifiOnlyDownload,
+                        tag = "about_wifi_only_updates_switch",
+                        onCheckedChange = { viewModel.setUpdateWifiOnly(it) }
+                    )
+                    SettingsHairlineDivider(0.dp)
+                    Spacer(Modifier.height(12.dp))
 
                     when (val upd = updateCheckState) {
                         is UpdateCheckUiState.UpdateAvailable -> {
@@ -2538,14 +2561,13 @@ internal fun SettingsAboutPage(
                                     )
                                     Spacer(Modifier.height(8.dp))
                                     Button(
-                                        onClick = {
-                                            val url = upd.release.apkDownloadUrl ?: upd.release.htmlUrl
-                                            runCatching { uriHandler.openUri(url) }
-                                        },
+                                        onClick = { viewModel.openUpdateDialog() },
                                         colors = ButtonDefaults.buttonColors(containerColor = SonoraSuccess),
-                                        modifier = Modifier.fillMaxWidth()
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("about_open_update_dialog_button")
                                     ) {
-                                        Text("Descargar actualización")
+                                        Text("Ver actualización")
                                     }
                                 }
                             }

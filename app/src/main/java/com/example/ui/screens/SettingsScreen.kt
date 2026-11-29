@@ -124,6 +124,7 @@ fun SettingsScreen(
     val sleepAfterCurrentTrack by viewModel.sleepAfterCurrentTrack.collectAsState()
     val downloadedTracks by viewModel.downloadedTracks.collectAsState()
     val updateCheckState by viewModel.updateCheckState.collectAsState()
+    val updatePrefs by viewModel.updatePrefs.collectAsState()
     val djLiveState by viewModel.djLiveState.collectAsState()
     val availableDeviceSpanishVoices by viewModel.availableDeviceSpanishVoices.collectAsState()
     val playbackState by viewModel.playbackState.collectAsState()
@@ -276,9 +277,9 @@ fun SettingsScreen(
                 tag = "search_item_diagnostics"
             ),
             SettingsSearchEntry(
-                title = "Acerca de Sonora y licencias",
-                subtitle = "Versión, actualizaciones, GitHub y licencias de código abierto",
-                keywords = "acerca version actualizaciones github licencias apache backdrop",
+                title = "Acerca de Sonora y actualizaciones",
+                subtitle = "Versión, actualización dentro de la app, GitHub y licencias",
+                keywords = "acerca version actualizaciones actualizar abrir wifi github licencias apache backdrop",
                 icon = Icons.Rounded.Info,
                 tileColor = Color(0xFF636366),
                 targetPage = SettingsPage.ABOUT,
@@ -812,6 +813,7 @@ fun SettingsScreen(
                 SettingsPage.ABOUT -> SettingsAboutPage(
                     viewModel = viewModel,
                     updateCheckState = updateCheckState,
+                    updatePrefs = updatePrefs,
                     accent = accent,
                     bottomContentPadding = bottomContentPadding,
                     onStatusBanner = { statusBanner = it }
