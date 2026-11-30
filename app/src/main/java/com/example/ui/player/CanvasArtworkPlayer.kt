@@ -13,9 +13,12 @@ import android.graphics.Shader
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.graphics.Outline
 import android.os.Build
 import android.view.TextureView
+import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
 import androidx.annotation.OptIn
 import androidx.compose.animation.core.animateFloatAsState
@@ -23,6 +26,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -33,6 +37,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -78,6 +83,7 @@ fun CanvasArtworkPlayer(
     showShadow: Boolean = true,
     fadeBottomFraction: Float = 0f,
     pauseDarkenAlpha: Float = 0.15f,
+    circularClip: Boolean = false,
     onBottomSampleRgb: (Int?) -> Unit = {},
     onActiveVideoStateChanged: (Boolean) -> Unit = {}
 ) {
@@ -170,7 +176,7 @@ fun CanvasArtworkPlayer(
         }
     }
 
-    Box(modifier = modifier) {
+    Box(modifier = if (circularClip) modifier.clip(CircleShape) else modifier) {
         if (showStaticFallback) {
             AnimatedCoverArtwork(
                 url = track.artworkUrl,
@@ -307,6 +313,7 @@ fun CanvasArtworkPlayer(
                                 ViewGroup.LayoutParams.MATCH_PARENT
                             )
                             setFadeBottomFraction(fadeBottomFraction)
+                            setCircularClip(circularClip)
                             attachTextureView(tv)
                             textureViewRef = tv
                             exoPlayer.setVideoTextureView(tv)
@@ -314,6 +321,7 @@ fun CanvasArtworkPlayer(
                     },
                     update = { container ->
                         container.setFadeBottomFraction(fadeBottomFraction)
+                        container.setCircularClip(circularClip)
                         val tv = container.textureView
                         if (tv != null) {
                             textureViewRef = tv
@@ -371,11 +379,21 @@ private class DstInFadeFrameLayout(context: Context) : FrameLayout(context) {
         private set
 
     private var fadeBottomFraction: Float = 0f
+    private var circularClipEnabled: Boolean = false
     private var cachedWidth: Int = 0
     private var cachedHeight: Int = 0
     private var cachedFadeFraction: Float = -1f
     private val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+    }
+    private val circularOutlineProvider = object : ViewOutlineProvider() {
+        override fun getOutline(view: View, outline: Outline) {
+            val size = minOf(view.width, view.height)
+            if (size <= 0) return
+            val left = (view.width - size) / 2
+            val top = (view.height - size) / 2
+            outline.setOval(left, top, left + size, top + size)
+        }
     }
 
     init {
@@ -386,8 +404,36 @@ private class DstInFadeFrameLayout(context: Context) : FrameLayout(context) {
         removeAllViews()
         textureView = tv
         addView(tv)
+        applyCircularOutline()
         cachedFadeFraction = -1f
         applyMaskIfNeeded(width, height)
+    }
+
+    fun setCircularClip(enabled: Boolean) {
+        if (circularClipEnabled == enabled) return
+        circularClipEnabled = enabled
+        applyCircularOutline()
+    }
+
+    private fun applyCircularOutline() {
+        val tv = textureView
+        if (circularClipEnabled) {
+            outlineProvider = circularOutlineProvider
+            clipToOutline = true
+            invalidateOutline()
+            tv?.apply {
+                outlineProvider = circularOutlineProvider
+                clipToOutline = true
+                invalidateOutline()
+            }
+        } else {
+            outlineProvider = ViewOutlineProvider.BACKGROUND
+            clipToOutline = false
+            tv?.apply {
+                outlineProvider = ViewOutlineProvider.BACKGROUND
+                clipToOutline = false
+            }
+        }
     }
 
     fun setFadeBottomFraction(fraction: Float) {
@@ -401,6 +447,10 @@ private class DstInFadeFrameLayout(context: Context) : FrameLayout(context) {
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
+        if (circularClipEnabled) {
+            invalidateOutline()
+            textureView?.invalidateOutline()
+        }
         cachedFadeFraction = -1f
         applyMaskIfNeeded(w, h)
     }

@@ -59,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.palette.graphics.Palette
 import coil.imageLoader
 import coil.request.ImageRequest
@@ -276,6 +277,7 @@ fun NowPlayingScreen(
     val haptics = rememberPlayerHaptics()
     val reducedMotion = remember(context) { isReducedMotionEnabled(context) }
     val queueCarryState = rememberQueueCarryState()
+    val turntableSettings by TurntablePreferencesStore.observe(context).collectAsStateWithLifecycle()
 
     var liveVideoAvgRgb by remember(track.videoId) { mutableStateOf<Int?>(null) }
     var isAnimatedVideoReady by remember(track.videoId) { mutableStateOf(false) }
@@ -347,10 +349,11 @@ fun NowPlayingScreen(
         !showDrivingMode
 
     var isWideLayout by remember { mutableStateOf(false) }
+    val isTurntablePortrait = !isWideLayout && turntableSettings.playerStyle == PlayerStylePreference.TURNTABLE
 
     var controlsVisible by remember { mutableStateOf(true) }
     var touchCounter by remember { mutableIntStateOf(0) }
-    val canAutoHide = shouldAutoHidePlayerControls(
+    val canAutoHide = !isTurntablePortrait && shouldAutoHidePlayerControls(
         autoHideEnabled = settings.autoHidePlayerControls,
         hasAnimatedVideo = isAnimatedVideoReady && settings.animatedArtworkEnabled,
         isPlaying = playbackState.isPlaying,
@@ -574,8 +577,45 @@ fun NowPlayingScreen(
             ) { mode ->
                 when (mode) {
                     PlayerSurfaceMode.PLAYER -> {
-                        val topArtHeight = (screenHeight * 0.65f).coerceAtLeast(300.dp)
-                        Box(
+                        if (turntableSettings.playerStyle == PlayerStylePreference.TURNTABLE) {
+                            TurntableNowPlayingContent(
+                                track = track,
+                                playbackState = playbackState,
+                                positionMsFlow = positionMsFlow,
+                                settings = settings,
+                                turntableSettings = turntableSettings,
+                                djLiveState = djLiveState,
+                                isLiked = isLiked,
+                                isPlayerActive = isPlayerActive,
+                                canvasArtwork = canvasArtwork,
+                                coverGradient = coverGradient,
+                                motionDirection = motionDirection,
+                                reducedMotion = reducedMotion,
+                                dismissDragModifier = dismissDragModifier,
+                                onCollapse = onCollapse,
+                                onNavigateToOrigin = onNavigateToOrigin,
+                                onOpenAlbum = { onOpenAlbum(track) },
+                                onOpenArtist = { onOpenArtist(track.artist, track.artistId) },
+                                onToggleLike = { onToggleLike(track) },
+                                onOpenOptions = openOptionsWithMenu,
+                                onOpenAudioSheet = { showEqSheet = true },
+                                onSeekTo = onSeekTo,
+                                onSkipPrevious = onSkipPrevious,
+                                onTogglePlayPause = onTogglePlayPause,
+                                onSkipNext = onSkipNext,
+                                onOpenLyrics = { activeMode = PlayerSurfaceMode.LYRICS },
+                                onAddToPlaylist = { onAddToPlaylist(track) },
+                                onOpenQueue = { activeMode = PlayerSurfaceMode.QUEUE },
+                                onOpenVoiceDj = onOpenVoiceDj,
+                                onSwitchDjVibe = onSwitchDjVibe,
+                                onStopDjLive = onStopDjLive,
+                                onRetry = onRetry,
+                                onActiveVideoStateChanged = { ready -> isAnimatedVideoReady = ready },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            val topArtHeight = (screenHeight * 0.65f).coerceAtLeast(300.dp)
+                            Box(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .clickable(
@@ -744,6 +784,7 @@ fun NowPlayingScreen(
                                         translationY = controlsSlideY.toPx()
                                     }
                             )
+                            }
                         }
                     }
 

@@ -30,21 +30,26 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.RotateRight
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.MotionPhotosAuto
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SpatialAudio
 import androidx.compose.material.icons.rounded.SurroundSound
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -68,15 +73,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.BuildConfig
 import com.example.ui.components.GlassCard
 import com.example.ui.components.sonoraLiquidGlassSurface
+import com.example.ui.player.PlayerStylePreference
+import com.example.ui.player.TurntablePreferencesStore
 import com.example.ui.theme.LocalSonoraAccent
 import com.example.ui.theme.LocalSonoraPalette
 import com.example.ui.theme.SonoraSuccess
@@ -230,6 +239,15 @@ fun SettingsScreen(
                 tileColor = Color(0xFFFF2D55),
                 targetPage = SettingsPage.APPEARANCE,
                 tag = "search_item_icon"
+            ),
+            SettingsSearchEntry(
+                title = "Estilo del reproductor (Tocadiscos)",
+                subtitle = "Vinilo giratorio, fondo animado, brazo y barra en onda",
+                keywords = "estilo reproductor tocadiscos pantalla completa vinilo brazo disco girar fondo animado onda",
+                icon = Icons.Rounded.Album,
+                tileColor = Color(0xFFFF375F),
+                targetPage = SettingsPage.APPEARANCE,
+                tag = "search_item_turntable_player"
             ),
             SettingsSearchEntry(
                 title = "Portadas animadas y cristal líquido",
@@ -843,3 +861,78 @@ fun SettingsScreen(
         }
     }
 }
+
+@Composable
+internal fun TurntablePlayerSettingsCard(accent: Color) {
+    val context = LocalContext.current
+    val turntableSettings by TurntablePreferencesStore.observe(context).collectAsStateWithLifecycle()
+
+    Spacer(Modifier.height(18.dp))
+    SettingsSectionTitle("Estilo del reproductor")
+    GlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .testTag("turntable_settings_card"),
+        shape = RoundedCornerShape(20.dp),
+        borderWidth = 0.dp
+    ) {
+        Column {
+            PlayerStylePreference.entries.forEachIndexed { idx, style ->
+                SettingsRadioOptionRow(
+                    title = style.label,
+                    subtitle = style.description,
+                    selected = turntableSettings.playerStyle == style,
+                    accent = accent,
+                    tag = "player_style_${style.name}",
+                    onClick = { TurntablePreferencesStore.setPlayerStyle(context, style) }
+                )
+                if (idx < PlayerStylePreference.entries.lastIndex) SettingsHairlineDivider()
+            }
+
+            if (turntableSettings.playerStyle == PlayerStylePreference.TURNTABLE) {
+                SettingsHairlineDivider()
+                SettingsSwitchRow(
+                    icon = Icons.Rounded.MotionPhotosAuto,
+                    tileColor = Color(0xFFFF375F),
+                    title = "Fondo animado",
+                    subtitle = "Usa una versión suavizada y desenfocada de la portada animada como fondo",
+                    checked = turntableSettings.animatedBackdropEnabled,
+                    tag = "switch_turntable_animated_backdrop",
+                    onCheckedChange = { TurntablePreferencesStore.setAnimatedBackdropEnabled(context, it) }
+                )
+                SettingsHairlineDivider(58.dp)
+                SettingsSwitchRow(
+                    icon = Icons.AutoMirrored.Rounded.RotateRight,
+                    tileColor = Color(0xFFAF52DE),
+                    title = "Girar el disco al reproducir",
+                    subtitle = "El vinilo gira suavemente y frena al pausar mientras la portada queda fija",
+                    checked = turntableSettings.spinVinylOnPlay,
+                    tag = "switch_turntable_spin_vinyl",
+                    onCheckedChange = { TurntablePreferencesStore.setSpinVinylOnPlay(context, it) }
+                )
+                SettingsHairlineDivider(58.dp)
+                SettingsSwitchRow(
+                    icon = Icons.Rounded.GraphicEq,
+                    tileColor = Color(0xFF0A84FF),
+                    title = "Mostrar brazo",
+                    subtitle = "Brazo metálico animado que se apoya sobre el disco al reproducir",
+                    checked = turntableSettings.showTonearm,
+                    tag = "switch_turntable_show_tonearm",
+                    onCheckedChange = { TurntablePreferencesStore.setShowTonearm(context, it) }
+                )
+                SettingsHairlineDivider(58.dp)
+                SettingsSwitchRow(
+                    icon = Icons.Rounded.Waves,
+                    tileColor = Color(0xFF30D158),
+                    title = "Barra de progreso en onda",
+                    subtitle = "Trazo ondulado animado mientras la canción está en reproducción",
+                    checked = turntableSettings.wavyProgressBarEnabled,
+                    tag = "switch_turntable_wavy_progress",
+                    onCheckedChange = { TurntablePreferencesStore.setWavyProgressBarEnabled(context, it) }
+                )
+            }
+        }
+    }
+}
+

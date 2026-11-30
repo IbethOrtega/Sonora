@@ -1551,6 +1551,10 @@ internal fun SettingsAppearancePage(
         }
 
         item {
+            TurntablePlayerSettingsCard(accent = accent)
+        }
+
+        item {
             Spacer(Modifier.height(18.dp))
             SettingsSectionTitle("Reproductor y cristal líquido")
             GlassCard(
