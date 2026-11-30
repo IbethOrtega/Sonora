@@ -221,6 +221,39 @@ data class PendingLikeOpEntity(
     val lastError: String? = null
 )
 
+@Entity(tableName = "disliked_songs")
+data class DislikedSongEntity(
+    @PrimaryKey val videoId: String,
+    val title: String,
+    val artist: String,
+    val artistId: String? = null,
+    val album: String? = null,
+    val albumId: String? = null,
+    val artworkUrl: String = "",
+    val durationText: String = "",
+    val durationMs: Long = 0L,
+    val dislikedAtMs: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "pending_dislike_ops")
+data class PendingDislikeOpEntity(
+    @PrimaryKey val videoId: String,
+    val disliked: Boolean,
+    val title: String,
+    val artist: String,
+    val artistId: String? = null,
+    val album: String? = null,
+    val albumId: String? = null,
+    val artworkUrl: String = "",
+    val durationText: String = "",
+    val durationMs: Long = 0L,
+    val isExplicit: Boolean = false,
+    val createdAtMs: Long = System.currentTimeMillis(),
+    val attempts: Int = 0,
+    val nextAttemptAtMs: Long = 0L,
+    val lastError: String? = null
+)
+
 fun LikedSongEntity.toTrack() = Track(
     videoId = videoId,
     title = title,
@@ -622,6 +655,49 @@ interface LibraryDao {
 
     @Query("DELETE FROM pending_like_ops")
     suspend fun clearPendingLikeOps()
+
+    // --- Disliked Songs & Pending Two-Way Dislike Sync Operations ---
+    @Query("SELECT * FROM disliked_songs ORDER BY dislikedAtMs DESC")
+    fun observeDislikedSongs(): Flow<List<DislikedSongEntity>>
+
+    @Query("SELECT videoId FROM disliked_songs")
+    fun observeDislikedVideoIds(): Flow<List<String>>
+
+    @Query("SELECT videoId FROM disliked_songs")
+    suspend fun getDislikedVideoIdsOnce(): List<String>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM disliked_songs WHERE videoId = :videoId)")
+    fun observeIsDisliked(videoId: String): Flow<Boolean>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM disliked_songs WHERE videoId = :videoId)")
+    suspend fun isDisliked(videoId: String): Boolean
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertDislikedSong(song: DislikedSongEntity)
+
+    @Query("DELETE FROM disliked_songs WHERE videoId = :videoId")
+    suspend fun deleteDislikedSong(videoId: String)
+
+    @Query("DELETE FROM disliked_songs")
+    suspend fun clearDislikedSongs()
+
+    @Query("SELECT * FROM pending_dislike_ops ORDER BY createdAtMs ASC")
+    suspend fun getPendingDislikeOpsOnce(): List<PendingDislikeOpEntity>
+
+    @Query("SELECT * FROM pending_dislike_ops ORDER BY createdAtMs ASC")
+    fun observePendingDislikeOps(): Flow<List<PendingDislikeOpEntity>>
+
+    @Query("SELECT COUNT(*) FROM pending_dislike_ops")
+    fun observePendingDislikeOpsCount(): Flow<Int>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPendingDislikeOp(op: PendingDislikeOpEntity)
+
+    @Query("DELETE FROM pending_dislike_ops WHERE videoId = :videoId")
+    suspend fun deletePendingDislikeOp(videoId: String)
+
+    @Query("DELETE FROM pending_dislike_ops")
+    suspend fun clearPendingDislikeOps()
 }
 
 @Database(
@@ -639,9 +715,11 @@ interface LibraryDao {
         QueueSeedHistoryEntity::class,
         ListeningHistoryEntity::class,
         YtLikedSongEntity::class,
-        PendingLikeOpEntity::class
+        PendingLikeOpEntity::class,
+        DislikedSongEntity::class,
+        PendingDislikeOpEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 abstract class SonoraDatabase : RoomDatabase() {
@@ -815,6 +893,48 @@ abstract class SonoraDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS disliked_songs (
+                        videoId TEXT NOT NULL PRIMARY KEY,
+                        title TEXT NOT NULL,
+                        artist TEXT NOT NULL,
+                        artistId TEXT,
+                        album TEXT,
+                        albumId TEXT,
+                        artworkUrl TEXT NOT NULL DEFAULT '',
+                        durationText TEXT NOT NULL DEFAULT '',
+                        durationMs INTEGER NOT NULL DEFAULT 0,
+                        dislikedAtMs INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS pending_dislike_ops (
+                        videoId TEXT NOT NULL PRIMARY KEY,
+                        disliked INTEGER NOT NULL,
+                        title TEXT NOT NULL,
+                        artist TEXT NOT NULL,
+                        artistId TEXT,
+                        album TEXT,
+                        albumId TEXT,
+                        artworkUrl TEXT NOT NULL DEFAULT '',
+                        durationText TEXT NOT NULL DEFAULT '',
+                        durationMs INTEGER NOT NULL DEFAULT 0,
+                        isExplicit INTEGER NOT NULL DEFAULT 0,
+                        createdAtMs INTEGER NOT NULL DEFAULT 0,
+                        attempts INTEGER NOT NULL DEFAULT 0,
+                        nextAttemptAtMs INTEGER NOT NULL DEFAULT 0,
+                        lastError TEXT
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): SonoraDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -828,7 +948,8 @@ abstract class SonoraDatabase : RoomDatabase() {
                     MIGRATION_5_6,
                     MIGRATION_6_7,
                     MIGRATION_7_8,
-                    MIGRATION_8_9
+                    MIGRATION_8_9,
+                    MIGRATION_9_10
                 )
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()

@@ -396,6 +396,7 @@ class DjLiveController(
                 emptyList()
             }
 
+            val dislikedIds = repository.getDislikedVideoIdsOnce()
             val curatedPool = curateMixQueue(
                 vibe = vibe,
                 liked = liked,
@@ -403,7 +404,8 @@ class DjLiveController(
                 recent = recent,
                 personalized = personalized,
                 radio = radioUpNext,
-                homeFallback = homeFallback
+                homeFallback = homeFallback,
+                dislikedIds = dislikedIds
             )
 
             if (curatedPool.isEmpty()) {
@@ -547,10 +549,12 @@ class DjLiveController(
                 emptyList()
             }
 
+            val dislikedIds = repository.getDislikedVideoIdsOnce()
             val curatedPool = curateVoiceMixPool(
                 gathered = gathered,
                 upNextTracks = upNextTracks,
-                limit = 24
+                limit = 24,
+                dislikedIds = dislikedIds
             )
 
             if (curatedPool.isEmpty()) {
@@ -963,10 +967,11 @@ class DjLiveController(
         fun curateVoiceMixPool(
             gathered: List<Track>,
             upNextTracks: List<Track>,
-            limit: Int = 24
+            limit: Int = 24,
+            dislikedIds: Set<String> = emptySet()
         ): List<Track> {
             val distinctCombined = (gathered + upNextTracks)
-                .filter { it.videoId.isNotBlank() }
+                .filter { it.videoId.isNotBlank() && it.videoId !in dislikedIds }
                 .distinctBy { it.videoId }
             if (distinctCombined.isEmpty()) return emptyList()
             // Pass seedTrack = null so the primary requested track(s) in `gathered` are NOT stripped!
@@ -988,7 +993,8 @@ class DjLiveController(
             recent: List<Track>,
             personalized: List<Track>,
             radio: List<Track>,
-            homeFallback: List<Track>
+            homeFallback: List<Track>,
+            dislikedIds: Set<String> = emptySet()
         ): List<Track> {
             val rawOrder: List<Track> = when (vibe) {
                 DjVibe.PERSONAL_MIX -> {
@@ -1008,7 +1014,10 @@ class DjLiveController(
                     if (unseen.size >= 6) unseen + mostPlayed.take(3) else (unseen + personalized + radio + liked + homeFallback).shuffled()
                 }
             }
-            return rawOrder.filter { it.videoId.isNotBlank() }.distinctBy { it.videoId }.take(24)
+            return rawOrder
+                .filter { it.videoId.isNotBlank() && it.videoId !in dislikedIds }
+                .distinctBy { it.videoId }
+                .take(24)
         }
 
         private fun interleave(a: List<Track>, b: List<Track>): List<Track> {

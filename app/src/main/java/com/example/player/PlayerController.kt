@@ -1010,6 +1010,7 @@ class PlayerController(
             val startAction = {
                 val controller = mediaController
                 if (controller != null) {
+                    SonoraPlaybackBridge.notifyPrepareEffectsBeforePlayback()
                     val mediaItems = queue.mapIndexed { idx, track ->
                         if (idx == safeIndex) track.toMediaItem(stream) else track.toMediaItem()
                     }
@@ -1093,6 +1094,21 @@ class PlayerController(
         }
         _state.update { it.copy(queue = updated, currentIndex = newCurIdx) }
         mediaController?.moveMediaItem(fromIndex, toIndex)
+    }
+
+    fun removeUpcomingTrackById(videoId: String) {
+        val currentQueue = _state.value.queue
+        val curIdx = _state.value.currentIndex
+        val indicesToRemove = currentQueue.indices
+            .filter { it > curIdx && currentQueue[it].videoId == videoId }
+            .sortedDescending()
+        if (indicesToRemove.isEmpty()) return
+        val updated = currentQueue.toMutableList()
+        indicesToRemove.forEach { idx ->
+            updated.removeAt(idx)
+            mediaController?.removeMediaItem(idx)
+        }
+        _state.update { it.copy(queue = updated) }
     }
 
     fun removeQueueItem(index: Int) {

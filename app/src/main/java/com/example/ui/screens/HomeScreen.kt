@@ -14,10 +14,12 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,6 +52,7 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Refresh
@@ -88,6 +91,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -141,6 +146,7 @@ fun HomeScreen(
     isHomeFeedReady: Boolean = true,
     isRefreshing: Boolean,
     bottomContentPadding: Dp,
+    scrollToTopTrigger: Int = 0,
     onRefresh: () -> Unit,
     onRetry: () -> Unit,
     onSelectHomeChip: (HomeFilterChip) -> Unit = {},
@@ -166,6 +172,12 @@ fun HomeScreen(
     val pullState = rememberPullToRefreshState()
     val listState = rememberLazyListState()
     var showProfileMenu by remember { mutableStateOf(false) }
+
+    LaunchedEffect(scrollToTopTrigger) {
+        if (scrollToTopTrigger > 0) {
+            listState.animateScrollToItem(0)
+        }
+    }
 
     val activeChips = remember(homeChips) {
         homeChips.ifEmpty { YouTubeMusicClient.defaultHomeFilterChips(selectedTitle = "Todo") }
@@ -329,6 +341,7 @@ fun HomeScreen(
                                         isPlayingCurrent = playbackState.currentTrack?.videoId == track.videoId,
                                         accent = accent,
                                         onClick = { onPlayTrack(track, uniqueRecentTracks) },
+                                        onMoreClick = { onTrackMore(track) },
                                         modifier = Modifier.animateItem(
                                             fadeInSpec = itemFadeInSpec,
                                             fadeOutSpec = itemFadeOutSpec,
@@ -444,7 +457,8 @@ fun HomeScreen(
                                 MixesParaTiShelf(
                                     shelf = shelf,
                                     accent = accent,
-                                    onPlayMix = { track -> onPlayTrack(track, emptyList()) }
+                                    onPlayMix = { track -> onPlayTrack(track, emptyList()) },
+                                    onTrackMore = onTrackMore
                                 )
                             } else {
                                 YtmShelfBlock(
@@ -1058,19 +1072,28 @@ private fun SectionTitleHeader(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ListenAgainTile(
     track: Track,
     isPlayingCurrent: Boolean,
     accent: Color,
     onClick: () -> Unit,
+    onMoreClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val haptics = LocalHapticFeedback.current
     Column(
         modifier = modifier
             .width(142.dp)
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onMoreClick()
+                }
+            )
             .padding(2.dp)
             .testTag("recent_card_${track.videoId}")
     ) {
@@ -1081,20 +1104,41 @@ private fun ListenAgainTile(
             cornerRadius = 11.dp
         )
         Spacer(Modifier.height(7.dp))
-        Text(
-            text = track.title,
-            style = MaterialTheme.typography.labelLarge,
-            color = if (isPlayingCurrent) accent else SonoraTextPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            text = track.artist,
-            style = MaterialTheme.typography.bodySmall,
-            color = SonoraTextSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = track.title,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (isPlayingCurrent) accent else SonoraTextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = track.artist,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SonoraTextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            IconButton(
+                onClick = onMoreClick,
+                modifier = Modifier
+                    .size(28.dp)
+                    .minimumInteractiveComponentSize()
+                    .testTag("recent_card_more_${track.videoId}")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.MoreVert,
+                    contentDescription = "Más opciones para ${track.title}",
+                    tint = SonoraTextSecondary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
     }
 }
 
@@ -1365,12 +1409,15 @@ private fun LikedSongsQuickAccessCard(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MixesParaTiShelf(
     shelf: HomeShelf,
     accent: Color,
-    onPlayMix: (Track) -> Unit
+    onPlayMix: (Track) -> Unit,
+    onTrackMore: (Track) -> Unit
 ) {
+    val haptics = LocalHapticFeedback.current
     Column(modifier = Modifier.padding(vertical = 10.dp)) {
         SectionTitleHeader(
             eyebrow = shelf.subtitle,
@@ -1388,7 +1435,13 @@ private fun MixesParaTiShelf(
                     modifier = Modifier
                         .width(146.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .clickable { onPlayMix(track) }
+                        .combinedClickable(
+                            onClick = { onPlayMix(track) },
+                            onLongClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onTrackMore(track)
+                            }
+                        )
                         .padding(2.dp)
                         .testTag("home_mix_card_${track.videoId}")
                 ) {
@@ -1412,6 +1465,22 @@ private fun MixesParaTiShelf(
                                     )
                                 )
                         )
+                        IconButton(
+                            onClick = { onTrackMore(track) },
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(4.dp)
+                                .size(30.dp)
+                                .minimumInteractiveComponentSize()
+                                .testTag("home_mix_card_more_${track.videoId}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.MoreVert,
+                                contentDescription = "Más opciones para Mix de $artistLabel",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                         Box(
                             modifier = Modifier
                                 .align(Alignment.BottomStart)

@@ -12,9 +12,11 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -69,6 +71,8 @@ import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.ThumbDown
+import androidx.compose.material.icons.rounded.ThumbDownOffAlt
 import com.example.model.RepeatMode as PlayerRepeatMode
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -98,6 +102,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Shape
@@ -509,6 +515,7 @@ fun AnimatedEqualizer(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TrackRowItem(
     track: Track,
@@ -521,6 +528,7 @@ fun TrackRowItem(
     showDivider: Boolean = false
 ) {
     val accent = LocalSonoraAccent.current
+    val haptics = LocalHapticFeedback.current
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -528,7 +536,13 @@ fun TrackRowItem(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
                 .background(Color.Transparent)
-                .clickable(onClick = onClick)
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onMoreClick()
+                    }
+                )
                 .padding(horizontal = 10.dp, vertical = 8.dp)
                 .testTag("track_row_${track.videoId}"),
             verticalAlignment = Alignment.CenterVertically
@@ -901,6 +915,7 @@ data class NowPlayingMenuActions(
 fun TrackOptionsSheet(
     track: Track,
     isLiked: Boolean,
+    isDisliked: Boolean = false,
     isDownloaded: Boolean = false,
     downloadProgress: Float? = null,
     metadataState: TrackOptionsMetadataState = TrackOptionsMetadataState(
@@ -914,6 +929,7 @@ fun TrackOptionsSheet(
     nowPlayingActions: NowPlayingMenuActions? = null,
     onDismiss: () -> Unit,
     onToggleLike: () -> Unit,
+    onToggleDislike: () -> Unit = {},
     onPlayNext: () -> Unit = {},
     onAddToQueue: () -> Unit,
     onToggleDownload: () -> Unit = {},
@@ -1019,7 +1035,7 @@ fun TrackOptionsSheet(
                 SheetActionRow(
                     icon = Icons.Rounded.Radio,
                     iconTint = accent,
-                    label = "Iniciar radio de esta canción",
+                    label = "Iniciar radio",
                     tag = "sheet_start_radio_button",
                     onClick = {
                         onDismiss()
@@ -1037,18 +1053,29 @@ fun TrackOptionsSheet(
                     onAddToPlaylist()
                 }
             )
-            // 5. Tus me gusta
+            // 5. Me gusta / Quitar de Me gusta
             SheetActionRow(
                 icon = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                 iconTint = if (isLiked) accent else SonoraTextPrimary,
-                label = if (isLiked) "Quitar de Tus me gusta" else "Agregar a Tus me gusta",
+                label = if (isLiked) "Quitar de Me gusta" else "Me gusta",
                 tag = "sheet_like_button",
                 onClick = {
                     onToggleLike()
                     onDismiss()
                 }
             )
-            // 6. Descargar
+            // 6. No me gusta / Quitar No me gusta
+            SheetActionRow(
+                icon = if (isDisliked) Icons.Rounded.ThumbDown else Icons.Rounded.ThumbDownOffAlt,
+                iconTint = if (isDisliked) accent else SonoraTextPrimary,
+                label = if (isDisliked) "Quitar No me gusta" else "No me gusta",
+                tag = "sheet_dislike_button",
+                onClick = {
+                    onToggleDislike()
+                    onDismiss()
+                }
+            )
+            // 7. Descargar
             SheetActionRow(
                 icon = when {
                     isDownloaded -> Icons.Rounded.DeleteOutline
@@ -1057,9 +1084,9 @@ fun TrackOptionsSheet(
                 },
                 iconTint = if (isDownloaded) accent else SonoraTextPrimary,
                 label = when {
-                    isDownloaded -> "Eliminar descarga sin conexión"
+                    isDownloaded -> "Eliminar descarga"
                     downloadProgress != null -> "Descargando (${(downloadProgress * 100).toInt()}%)..."
-                    else -> "Descargar para escuchar sin conexión"
+                    else -> "Descargar"
                 },
                 tag = "sheet_download_button",
                 onClick = {
@@ -1069,7 +1096,7 @@ fun TrackOptionsSheet(
                     }
                 }
             )
-            // 7. Ver artista
+            // 8. Ver artista
             if (isYouTubeTrack && onOpenArtist != null && (hasArtistTarget || isResolvingMeta)) {
                 val showSpinner = isResolvingMeta && !hasArtistTarget
                 SheetActionRow(
@@ -1091,7 +1118,7 @@ fun TrackOptionsSheet(
                     }
                 )
             }
-            // 8. Ir al álbum
+            // 9. Ir al álbum
             if (isYouTubeTrack && onOpenAlbum != null && (effectiveAlbumId != null || isResolvingMeta)) {
                 val showSpinner = isResolvingMeta && effectiveAlbumId == null
                 SheetActionRow(
@@ -1107,7 +1134,7 @@ fun TrackOptionsSheet(
                     }
                 )
             }
-            // 9. Compartir
+            // 10. Compartir
             if (isYouTubeTrack && onShare != null) {
                 SheetActionRow(
                     icon = Icons.Rounded.Share,
@@ -1119,7 +1146,7 @@ fun TrackOptionsSheet(
                     }
                 )
             }
-            // 10. Mezclar con otra canción
+            // 11. Mezclar con otra canción
             if (onMixWithAnother != null) {
                 SheetActionRow(
                     icon = Icons.Rounded.GraphicEq,
@@ -1132,11 +1159,11 @@ fun TrackOptionsSheet(
                     }
                 )
             }
-            // 11. Estadísticas para geeks
+            // 12. Estadísticas
             if (onShowStatsForNerds != null) {
                 SheetActionRow(
                     icon = Icons.Rounded.GraphicEq,
-                    label = "Estadísticas para geeks (Stats for Nerds)",
+                    label = "Estadísticas",
                     tag = "sheet_stats_nerds_button",
                     onClick = {
                         onDismiss()

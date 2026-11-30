@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -46,6 +47,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -82,6 +84,7 @@ fun SearchScreen(
     searchHistory: List<String>,
     playbackState: PlaybackUiState,
     bottomContentPadding: Dp,
+    scrollToTopTrigger: Int = 0,
     onQueryChange: (String) -> Unit,
     onFilterChange: (SearchFilter) -> Unit,
     onSubmitSearch: (String?) -> Unit,
@@ -94,12 +97,19 @@ fun SearchScreen(
     val focusManager = LocalFocusManager.current
     val accent = LocalSonoraAccent.current
     val palette = LocalSonoraPalette.current
+    val listState = rememberLazyListState()
+    LaunchedEffect(scrollToTopTrigger) {
+        if (scrollToTopTrigger > 0) {
+            listState.animateScrollToItem(0)
+        }
+    }
     val quickPrompts = listOf(
         "Bad Bunny", "Taylor Swift", "Dua Lipa", "Daft Punk",
         "Música Chill", "Rock en Español", "Lo-Fi Beats", "The Weeknd"
     )
 
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()

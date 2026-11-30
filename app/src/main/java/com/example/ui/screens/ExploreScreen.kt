@@ -18,11 +18,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,13 +53,22 @@ fun ExploreScreen(
     exploreState: UiState<ExploreUiData>,
     playbackState: PlaybackUiState,
     bottomContentPadding: Dp,
+    scrollToTopTrigger: Int = 0,
     onRetry: () -> Unit,
     onPlayTrack: (Track, List<Track>) -> Unit,
     onOpenCard: (BrowseCard) -> Unit,
     onOpenMood: (MoodCategory) -> Unit,
     onTrackMore: (Track) -> Unit
 ) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(scrollToTopTrigger) {
+        if (scrollToTopTrigger > 0) {
+            listState.animateScrollToItem(0)
+        }
+    }
+
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()

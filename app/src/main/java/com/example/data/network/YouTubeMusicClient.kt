@@ -588,6 +588,26 @@ class YouTubeMusicClient(
         }
     }
 
+    suspend fun setTrackDislikeStatus(videoId: String, disliked: Boolean): Boolean {
+        if (sessionContext?.cookies.isNullOrBlank() || videoId.isBlank()) return false
+        ensureSessionBootstrapped()
+        val endpoint = if (disliked) "like/dislike" else "like/removelike"
+        return runCatching {
+            val (code, rawBody) = postRaw(endpoint, JSONObject().put("target", JSONObject().put("videoId", videoId)))
+            val ok = parseLikeActionResponse(code, rawBody)
+            if (!ok) {
+                val snippet = rawBody.take(180).replace("\n", " ")
+                runCatching { android.util.Log.w("YTDislikes", "$endpoint [$videoId] rejected HTTP $code body=$snippet") }
+            } else {
+                runCatching { android.util.Log.i("YTDislikes", "$endpoint [$videoId] HTTP $code OK") }
+            }
+            ok
+        }.getOrElse { err ->
+            runCatching { android.util.Log.w("YTDislikes", "$endpoint [$videoId] exception: ${err.message}") }
+            false
+        }
+    }
+
     suspend fun setCollectionLikeStatus(playlistId: String, saved: Boolean): Boolean {
         if (sessionContext?.cookies.isNullOrBlank() || playlistId.isBlank()) return false
         ensureSessionBootstrapped()

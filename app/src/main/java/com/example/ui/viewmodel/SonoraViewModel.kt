@@ -280,6 +280,14 @@ class SonoraViewModel(
     private val _uiNotice = MutableStateFlow<String?>(null)
     val uiNotice: StateFlow<String?> = _uiNotice.asStateFlow()
 
+    data class UiNoticeAction(
+        val label: String,
+        val onAction: () -> Unit
+    )
+
+    private val _uiNoticeAction = MutableStateFlow<UiNoticeAction?>(null)
+    val uiNoticeAction: StateFlow<UiNoticeAction?> = _uiNoticeAction.asStateFlow()
+
     private val _trackOptionsMetadata = MutableStateFlow(TrackOptionsMetadataState())
     val trackOptionsMetadata: StateFlow<TrackOptionsMetadataState> = _trackOptionsMetadata.asStateFlow()
 
@@ -320,8 +328,14 @@ class SonoraViewModel(
     val pendingLikeOpsCount: StateFlow<Int> = repository.pendingLikeOpsCount
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
+    val pendingDislikeOpsCount: StateFlow<Int> = repository.pendingDislikeOpsCount
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
     val playbackTrackerDiagnostics: StateFlow<PlaybackTrackerDiagnostics> =
         playbackTracker?.diagnostics ?: MutableStateFlow(PlaybackTrackerDiagnostics()).asStateFlow()
+
+    val transitionDiagnostics: StateFlow<List<com.example.player.TransitionDiagnosticEntry>> =
+        com.example.player.SonoraPlaybackBridge.transitionDiagnostics
 
     private var suggestionJob: Job? = null
     private var searchJob: Job? = null
@@ -386,19 +400,27 @@ class SonoraViewModel(
 
         viewModelScope.launch {
             repository.likeQueuedNotices.collect { msg ->
-                _uiNotice.value = msg
+                showNotice(msg)
             }
         }
 
-        // Exponential backoff processor for pending YT Music like/unlike operations
+        // Exponential backoff processor for pending YT Music like/unlike/dislike operations
         viewModelScope.launch {
-            combine(accountSession, pendingLikeOpsCount) { session, count ->
-                (session != null) to count
+            combine(
+                accountSession,
+                pendingLikeOpsCount,
+                pendingDislikeOpsCount
+            ) { session, likeCount, dislikeCount ->
+                (session != null) to (likeCount + dislikeCount)
             }.distinctUntilChanged().collect { (signedIn, count) ->
                 if (!signedIn || count <= 0) return@collect
                 while (accountSession.value != null) {
                     repository.processPendingLikeOps()
-                    val nextDelay = repository.getNextPendingLikeRetryDelayMs() ?: break
+                    repository.processPendingDislikeOps()
+                    val nextDelay = listOfNotNull(
+                        repository.getNextPendingLikeRetryDelayMs(),
+                        repository.getNextPendingDislikeRetryDelayMs()
+                    ).minOrNull() ?: break
                     delay(nextDelay)
                 }
             }
@@ -558,8 +580,14 @@ class SonoraViewModel(
         }
     }
 
+    private fun showNotice(message: String, action: UiNoticeAction? = null) {
+        _uiNoticeAction.value = action
+        _uiNotice.value = message
+    }
+
     fun dismissNotice() {
         _uiNotice.value = null
+        _uiNoticeAction.value = null
     }
 
     fun startDjLive(vibe: DjVibe = djLiveState.value.currentVibe) {
@@ -1078,6 +1106,7 @@ class SonoraViewModel(
                     performSilentBackgroundYtSync(refreshHomeIfUpdated = true)
                 } else {
                     repository.processPendingLikeOps(includeExhausted = true)
+                    repository.processPendingDislikeOps(includeExhausted = true)
                 }
             }
         }
@@ -1419,8 +1448,43 @@ class SonoraViewModel(
 
     fun observeIsLiked(videoId: String): Flow<Boolean> = repository.observeIsLiked(videoId)
 
+    fun observeIsDisliked(videoId: String): Flow<Boolean> = repository.observeIsDisliked(videoId)
+
     fun toggleLike(track: Track) {
         viewModelScope.launch { repository.toggleLike(track) }
+    }
+
+    fun toggleDislike(track: Track) {
+        viewModelScope.launch {
+            val wasLiked = repository.isLikedOnce(track.videoId)
+            val nowDisliked = repository.toggleDislike(track)
+            if (nowDisliked) {
+                playerController.removeUpcomingTrackById(track.videoId)
+                showNotice(
+                    message = "No me gusta guardado",
+                    action = UiNoticeAction(label = "Deshacer") {
+                        viewModelScope.launch {
+                            repository.setDislikeStatus(track, disliked = false)
+                            if (wasLiked) {
+                                repository.setLikeStatus(track, liked = true)
+                            }
+                            showNotice("Acción deshecha")
+                        }
+                    }
+                )
+            } else {
+                showNotice(
+                    message = "Quitado de No me gusta",
+                    action = UiNoticeAction(label = "Deshacer") {
+                        viewModelScope.launch {
+                            repository.setDislikeStatus(track, disliked = true)
+                            playerController.removeUpcomingTrackById(track.videoId)
+                            showNotice("Acción deshecha")
+                        }
+                    }
+                )
+            }
+        }
     }
 
     fun observeIsCollectionSaved(browseId: String): Flow<Boolean> = repository.observeIsCollectionSaved(browseId)

@@ -102,6 +102,10 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -113,6 +117,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -326,6 +331,7 @@ private fun SonoraAppShell(
     val context = LocalContext.current
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentBackStack by navController.currentBackStack.collectAsState()
 
     val playbackState by viewModel.playbackState.collectAsState()
     val sleepTimerRemainingSec by viewModel.sleepTimerRemainingSec.collectAsState()
@@ -335,6 +341,7 @@ private fun SonoraAppShell(
     val availableDeviceSpanishVoices by viewModel.availableDeviceSpanishVoices.collectAsState()
     val activeDownloads by viewModel.activeDownloads.collectAsState()
     val uiNotice by viewModel.uiNotice.collectAsState()
+    val uiNoticeAction by viewModel.uiNoticeAction.collectAsState()
     val homeState by viewModel.homeState.collectAsState()
     val homeFeedReady by viewModel.homeFeedReady.collectAsState()
     val homeChips by viewModel.homeChips.collectAsState()
@@ -528,9 +535,71 @@ private fun SonoraAppShell(
     }
 
     var isBottomChromeCollapsed by remember { mutableStateOf(false) }
+    var tabScrollEvent by remember { mutableStateOf("" to 0) }
+
+    fun hasDestinationRoute(dest: NavDestination?, route: Any): Boolean {
+        if (dest == null) return false
+        return when (route) {
+            is HomeRoute -> dest.hasRoute<HomeRoute>()
+            is ExploreRoute -> dest.hasRoute<ExploreRoute>()
+            is RadioRoute -> dest.hasRoute<RadioRoute>()
+            is LibraryRoute -> dest.hasRoute<LibraryRoute>()
+            is SearchRoute -> dest.hasRoute<SearchRoute>()
+            else -> false
+        }
+    }
+
+    fun tabKeyForRoute(route: Any): String = when (route) {
+        is HomeRoute -> "home"
+        is ExploreRoute -> "explore"
+        is RadioRoute -> "radio"
+        is LibraryRoute -> "library"
+        is SearchRoute -> "search"
+        else -> ""
+    }
+
+    fun owningTabForBackStack(): TopLevelTab? {
+        return currentBackStack.asReversed().firstNotNullOfOrNull { entry ->
+            tabs.firstOrNull { tab -> hasDestinationRoute(entry.destination, tab.route) }
+        }
+    }
+
+    fun popToRouteRoot(route: Any): Boolean {
+        return when (route) {
+            is HomeRoute -> navController.popBackStack<HomeRoute>(inclusive = false)
+            is ExploreRoute -> navController.popBackStack<ExploreRoute>(inclusive = false)
+            is RadioRoute -> navController.popBackStack<RadioRoute>(inclusive = false)
+            is LibraryRoute -> navController.popBackStack<LibraryRoute>(inclusive = false)
+            is SearchRoute -> navController.popBackStack<SearchRoute>(inclusive = false)
+            else -> false
+        }
+    }
 
     fun navigateToTab(route: Any) {
         isBottomChromeCollapsed = false
+        val currentDest = backStackEntry?.destination
+        val targetKey = tabKeyForRoute(route)
+
+        // Already at the root of this tab: smoothly scroll list back to top.
+        if (hasDestinationRoute(currentDest, route)) {
+            tabScrollEvent = targetKey to (tabScrollEvent.second + 1)
+            return
+        }
+
+        // Target tab is already in the active back stack (for example, Home under Library -> Settings):
+        // pop directly back to that tab's root without saving nested routes into state.
+        if (currentBackStack.any { hasDestinationRoute(it.destination, route) }) {
+            popToRouteRoot(route)
+            return
+        }
+
+        // Leaving a nested screen (e.g. Settings/Detail) for another tab: pop back to the current
+        // tab's root first so nested screens are never preserved inside the departing tab's saved state.
+        val ownerTab = owningTabForBackStack()
+        if (ownerTab != null && !hasDestinationRoute(currentDest, ownerTab.route)) {
+            popToRouteRoot(ownerTab.route)
+        }
+
         navController.navigate(route) {
             popUpTo(navController.graph.findStartDestination().id) {
                 saveState = true
@@ -541,15 +610,11 @@ private fun SonoraAppShell(
     }
 
     fun isTabSelected(route: Any): Boolean {
-        val dest = backStackEntry?.destination ?: return false
-        return when (route) {
-            is HomeRoute -> dest.hasRoute<HomeRoute>()
-            is ExploreRoute -> dest.hasRoute<ExploreRoute>()
-            is RadioRoute -> dest.hasRoute<RadioRoute>()
-            is LibraryRoute -> dest.hasRoute<LibraryRoute>()
-            is SearchRoute -> dest.hasRoute<SearchRoute>()
-            else -> false
-        }
+        val currentDest = backStackEntry?.destination ?: return route is HomeRoute
+        if (hasDestinationRoute(currentDest, route)) return true
+        if (tabs.any { hasDestinationRoute(currentDest, it.route) }) return false
+        val owner = owningTabForBackStack() ?: return route is HomeRoute
+        return tabKeyForRoute(owner.route) == tabKeyForRoute(route)
     }
 
     LaunchedEffect(isNowPlayingExpanded) {
@@ -663,6 +728,7 @@ private fun SonoraAppShell(
                             isHomeFeedReady = homeFeedReady,
                             isRefreshing = isRefreshingHome,
                             bottomContentPadding = bottomPadding,
+                            scrollToTopTrigger = if (tabScrollEvent.first == "home") tabScrollEvent.second else 0,
                             onRefresh = { viewModel.refreshHomeFeed() },
                             onRetry = { viewModel.loadHome() },
                             onSelectHomeChip = { viewModel.selectHomeChip(it) },
@@ -717,6 +783,7 @@ private fun SonoraAppShell(
                             exploreState = exploreState,
                             playbackState = playbackState,
                             bottomContentPadding = bottomPadding,
+                            scrollToTopTrigger = if (tabScrollEvent.first == "explore") tabScrollEvent.second else 0,
                             onRetry = { viewModel.loadExplore() },
                             onPlayTrack = { track, list ->
                                 playTrackAction(track, list, PlaybackOrigin(label = "Explorar", tabRoute = "explore"))
@@ -745,6 +812,7 @@ private fun SonoraAppShell(
                             ytPlaylists = ytPlaylists,
                             moods = moods,
                             bottomContentPadding = bottomPadding,
+                            scrollToTopTrigger = if (tabScrollEvent.first == "radio") tabScrollEvent.second else 0,
                             onStartDjLive = {
                                 ensureNotificationPermission()
                                 viewModel.startDjLive()
@@ -785,6 +853,7 @@ private fun SonoraAppShell(
                             searchHistory = searchHistory,
                             playbackState = playbackState,
                             bottomContentPadding = bottomPadding,
+                            scrollToTopTrigger = if (tabScrollEvent.first == "search") tabScrollEvent.second else 0,
                             onQueryChange = { viewModel.onSearchQueryChange(it) },
                             onFilterChange = { viewModel.onSearchFilterChange(it) },
                             onSubmitSearch = { viewModel.submitSearch(it) },
@@ -807,6 +876,7 @@ private fun SonoraAppShell(
                             viewModel = viewModel,
                             playbackState = playbackState,
                             bottomContentPadding = bottomPadding,
+                            scrollToTopTrigger = if (tabScrollEvent.first == "library") tabScrollEvent.second else 0,
                             onOpenAuth = { showYouTubeSignIn = true },
                             onSignOut = {
                                 runCatching {
@@ -1072,9 +1142,10 @@ private fun SonoraAppShell(
 
                 // Floating download/action notice toast
                 val notice = uiNotice
+                val noticeAction = uiNoticeAction
                 if (notice != null) {
-                    LaunchedEffect(notice) {
-                        kotlinx.coroutines.delay(2600L)
+                    LaunchedEffect(notice, noticeAction) {
+                        kotlinx.coroutines.delay(if (noticeAction != null) 4000L else 2600L)
                         viewModel.dismissNotice()
                     }
                     Box(
@@ -1086,13 +1157,41 @@ private fun SonoraAppShell(
                                 shape = RoundedCornerShape(50),
                                 surfaceAlpha = 0.68f
                             )
+                            .testTag("ui_notice_pill")
                     ) {
-                        Text(
-                            text = notice,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = SonoraTextPrimary,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(
+                                start = 16.dp,
+                                end = if (noticeAction != null) 8.dp else 16.dp,
+                                top = if (noticeAction != null) 4.dp else 9.dp,
+                                bottom = if (noticeAction != null) 4.dp else 9.dp
+                            )
+                        ) {
+                            Text(
+                                text = notice,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = SonoraTextPrimary
+                            )
+                            if (noticeAction != null) {
+                                Spacer(Modifier.width(6.dp))
+                                TextButton(
+                                    onClick = {
+                                        noticeAction.onAction()
+                                        viewModel.dismissNotice()
+                                    },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("ui_notice_undo_button")
+                                ) {
+                                    Text(
+                                        text = noticeAction.label,
+                                        color = accent,
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -1409,11 +1508,13 @@ private fun SonoraAppShell(
     optionsTarget?.let { target ->
         val selectedTrack = target.track
         val isLiked by viewModel.observeIsLiked(selectedTrack.videoId).collectAsState(initial = false)
+        val isDisliked by viewModel.observeIsDisliked(selectedTrack.videoId).collectAsState(initial = false)
         val isDownloaded by viewModel.observeIsDownloaded(selectedTrack.videoId).collectAsState(initial = false)
         val dlProgress = activeDownloads[selectedTrack.videoId]
         TrackOptionsSheet(
             track = selectedTrack,
             isLiked = isLiked,
+            isDisliked = isDisliked,
             isDownloaded = isDownloaded,
             downloadProgress = dlProgress,
             metadataState = trackOptionsMeta,
@@ -1422,6 +1523,7 @@ private fun SonoraAppShell(
             nowPlayingActions = target.nowPlayingActions,
             onDismiss = { optionsTarget = null },
             onToggleLike = { viewModel.toggleLike(selectedTrack) },
+            onToggleDislike = { viewModel.toggleDislike(selectedTrack) },
             onPlayNext = { viewModel.playerController.playNext(selectedTrack) },
             onAddToQueue = { viewModel.playerController.addToQueue(selectedTrack) },
             onToggleDownload = {
@@ -1598,6 +1700,10 @@ private fun GlassBottomTabBar(
                         selected = selected
                     )
                     .clickable { onSelect(tab.route) }
+                    .semantics {
+                        this.selected = selected
+                        role = Role.Tab
+                    }
                     .padding(vertical = 8.dp)
                     .testTag(tab.tag),
                 horizontalAlignment = Alignment.CenterHorizontally,

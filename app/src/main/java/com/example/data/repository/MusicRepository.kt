@@ -2,6 +2,7 @@ package com.example.data.repository
 
 import android.util.Log
 import com.example.data.local.AccountSessionEntity
+import com.example.data.local.DislikedSongEntity
 import com.example.data.local.DownloadedTrackEntity
 import com.example.data.local.LibraryDao
 import com.example.data.local.LikedSongEntity
@@ -9,6 +10,7 @@ import com.example.data.local.ListeningHistoryEntity
 import com.example.data.local.PlaylistEntity
 import com.example.data.local.PlaylistTrackEntity
 import com.example.data.local.PlaylistTransitionEntity
+import com.example.data.local.PendingDislikeOpEntity
 import com.example.data.local.PendingLikeOpEntity
 import com.example.data.local.QueueSeedHistoryEntity
 import com.example.data.local.RecentTrackEntity
@@ -143,6 +145,7 @@ class MusicRepository(
     val syncDiagnostics: StateFlow<YouTubeSyncDiagnostics> = _syncDiagnostics.asStateFlow()
 
     val pendingLikeOpsCount: Flow<Int> = libraryDao.observePendingLikeOpsCount()
+    val pendingDislikeOpsCount: Flow<Int> = libraryDao.observePendingDislikeOpsCount()
 
     private val _likeQueuedNotices = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val likeQueuedNotices: SharedFlow<String> = _likeQueuedNotices.asSharedFlow()
@@ -231,6 +234,7 @@ class MusicRepository(
         libraryDao.clearAccountSession()
         libraryDao.clearYtLikedSongs()
         libraryDao.clearPendingLikeOps()
+        libraryDao.clearPendingDislikeOps()
     }
 
     fun observeYtLikedSongs(): Flow<List<Track>> =
@@ -388,6 +392,7 @@ class MusicRepository(
             throw IllegalStateException("Sin sesión activa de YouTube Music")
         }
         processPendingLikeOps(includeExhausted = true)
+        processPendingDislikeOps(includeExhausted = true)
         val serverLiked = ytMusicClient.getLibraryLikedSongs()
         val nowMs = alternateClockMs()
         applyServerLikedSongsWithPendingOverlay(serverLiked, nowMs)
@@ -566,6 +571,54 @@ class MusicRepository(
 
     suspend fun getNextPendingLikeRetryDelayMs(nowMs: Long = alternateClockMs()): Long? {
         val pending = libraryDao.getPendingLikeOpsOnce()
+            .filter { it.attempts < MAX_LIKE_RETRY_ATTEMPTS }
+        if (pending.isEmpty()) return null
+        val earliest = pending.minOf { it.nextAttemptAtMs }
+        return (earliest - nowMs).coerceAtLeast(250L)
+    }
+
+    suspend fun processPendingDislikeOps(
+        includeExhausted: Boolean = false,
+        nowMs: Long = alternateClockMs()
+    ): Int = likesSyncMutex.withLock {
+        if (ytMusicClient.getCurrentSessionContext()?.cookies.isNullOrBlank()) return@withLock 0
+        val pending = libraryDao.getPendingDislikeOpsOnce()
+        if (pending.isEmpty()) return@withLock 0
+        var deliveredCount = 0
+        var anyFailed = false
+        for (op in pending) {
+            if (!includeExhausted && op.attempts >= MAX_LIKE_RETRY_ATTEMPTS) continue
+            if (!includeExhausted && op.nextAttemptAtMs > nowMs) continue
+
+            val ok = ytMusicClient.setTrackDislikeStatus(op.videoId, op.disliked)
+            if (ok) {
+                libraryDao.deletePendingDislikeOp(op.videoId)
+                deliveredCount++
+                _syncDiagnostics.value = _syncDiagnostics.value.copy(lastLikeError = null)
+            } else {
+                anyFailed = true
+                val nextAttempts = (op.attempts + 1).coerceAtMost(MAX_LIKE_RETRY_ATTEMPTS)
+                val backoffMs = computeLikeBackoffMs(nextAttempts)
+                val errMsg = "Fallo al enviar ${if (op.disliked) "No me gusta" else "Quitar no me gusta"} (${op.videoId}), intento $nextAttempts/$MAX_LIKE_RETRY_ATTEMPTS"
+                libraryDao.upsertPendingDislikeOp(
+                    op.copy(
+                        attempts = nextAttempts,
+                        nextAttemptAtMs = nowMs + backoffMs,
+                        lastError = errMsg
+                    )
+                )
+                _syncDiagnostics.value = _syncDiagnostics.value.copy(lastLikeError = errMsg)
+                runCatching { android.util.Log.w("YTDislikes", errMsg) }
+            }
+        }
+        if (anyFailed) {
+            _likeQueuedNotices.tryEmit("Se enviará a YouTube Music cuando haya conexión")
+        }
+        deliveredCount
+    }
+
+    suspend fun getNextPendingDislikeRetryDelayMs(nowMs: Long = alternateClockMs()): Long? {
+        val pending = libraryDao.getPendingDislikeOpsOnce()
             .filter { it.attempts < MAX_LIKE_RETRY_ATTEMPTS }
         if (pending.isEmpty()) return null
         val earliest = pending.minOf { it.nextAttemptAtMs }
@@ -786,12 +839,18 @@ class MusicRepository(
         val taste = tasteDeferred.await()
         val basePersonalized = basePersonalizedDeferred.await()
         val exploreData = exploreDeferred.await()
+        val dislikedIds = getDislikedVideoIdsOnce()
 
         val resultShelves = mutableListOf<HomeShelf>()
 
         // 1. "Mixes para ti" ("Mix de [artista]" cards from top weighted artists)
         val allHistoryAndLikedTracks = (mostPlayedTracks + likedTracks + seedTracks + taste.recentTracks)
-            .filter { it.videoId.isNotBlank() && it.artist.isNotBlank() && !it.artist.equals("YouTube Music", ignoreCase = true) }
+            .filter {
+                it.videoId.isNotBlank() &&
+                    it.videoId !in dislikedIds &&
+                    it.artist.isNotBlank() &&
+                    !it.artist.equals("YouTube Music", ignoreCase = true)
+            }
             .distinctBy { it.videoId }
         val topArtistsOrdered = taste.artistWeights.entries
             .sortedByDescending { it.value }
@@ -961,8 +1020,16 @@ class MusicRepository(
         // 7. Base YTM personalized shelves (Basado en..., Porque escuchas a..., Mix de...)
         resultShelves.addAll(basePersonalized)
 
+        val cleanedDislikeShelves = resultShelves
+            .distinctBy { it.title }
+            .map { shelf ->
+                if (dislikedIds.isEmpty() || shelf.tracks.isEmpty()) shelf
+                else shelf.copy(tracks = shelf.tracks.filterNot { it.videoId in dislikedIds })
+            }
+            .filter { it.tracks.isNotEmpty() || it.items.isNotEmpty() }
+
         HomeFeedCurator.deduplicateHomeShelves(
-            shelves = resultShelves.distinctBy { it.title },
+            shelves = cleanedDislikeShelves,
             excluded24hIds = excluded24hIds,
             excluded24hDedupeKeys = excluded24hKeys
         )
@@ -1017,6 +1084,7 @@ class MusicRepository(
             }
         }
 
+        val dislikedIds = getDislikedVideoIdsOnce()
         val candidates = curateSuggestedSongs(
             personalizedTracks = personalizedTracks,
             expandedTracks = expandedTracks,
@@ -1027,7 +1095,9 @@ class MusicRepository(
         )
         return candidates.filter { track ->
             val key = QueueBuilder.normalizeDedupeKey(track.title, track.artist)
-            track.videoId !in excluded24hIds && (key.isBlank() || key !in excluded24hKeys)
+            track.videoId !in excluded24hIds &&
+                track.videoId !in dislikedIds &&
+                (key.isBlank() || key !in excluded24hKeys)
         }.take(16)
     }
 
@@ -1825,6 +1895,7 @@ class MusicRepository(
         val audioPref = audioOnlyPreference
         val rotationSeed = System.currentTimeMillis() xor (nextGeneration.toLong() * 2654435761L)
         val combinedUpNext = (upNext + chainedUpNext).distinctBy { it.videoId }
+        val dislikedIds = getDislikedVideoIdsOnce()
 
         val curatedTail = QueueBuilder.buildCohesiveQueue(
             QueueBuilder.CohesiveQueueInput(
@@ -1841,6 +1912,7 @@ class MusicRepository(
                 historyArtists = tasteProfile.historyArtists,
                 lastHourVideoIds = tasteProfile.recent1HourVideoIds,
                 lastHourDedupeKeys = tasteProfile.recent1HourDedupeKeys,
+                dislikedVideoIds = dislikedIds,
                 previouslyShownIds = previouslyShownIds,
                 lastGenerationIds = lastGenerationIds,
                 moodFilter = moodFilter,
@@ -1958,6 +2030,7 @@ class MusicRepository(
         val artistSongs = artistSongsDeferred.await()
         val relatedArtistTracks = relatedArtistTracksDeferred.await()
         val seedHistory = runCatching { libraryDao.getQueueSeedHistory(seedTrack.videoId) }.getOrDefault(emptyList())
+        val dislikedIds = getDislikedVideoIdsOnce()
 
         QueueBuilder.buildCohesiveQueue(
             QueueBuilder.CohesiveQueueInput(
@@ -1976,6 +2049,7 @@ class MusicRepository(
                 historyArtists = tasteProfile.historyArtists,
                 lastHourVideoIds = tasteProfile.recent1HourVideoIds,
                 lastHourDedupeKeys = tasteProfile.recent1HourDedupeKeys,
+                dislikedVideoIds = dislikedIds,
                 previouslyShownIds = seedHistory.map { it.suggestedVideoId }.toSet(),
                 audioOnlyPreference = audioOnlyPreference,
                 rotationSeed = System.currentTimeMillis(),
@@ -2577,15 +2651,34 @@ class MusicRepository(
     fun observeIsLiked(videoId: String): Flow<Boolean> =
         libraryDao.observeIsLiked(videoId)
 
+    suspend fun isLikedOnce(videoId: String): Boolean = libraryDao.isLiked(videoId)
+
+    fun observeIsDisliked(videoId: String): Flow<Boolean> =
+        libraryDao.observeIsDisliked(videoId)
+
+    suspend fun isDislikedOnce(videoId: String): Boolean = libraryDao.isDisliked(videoId)
+
+    fun observeDislikedVideoIds(): Flow<Set<String>> =
+        libraryDao.observeDislikedVideoIds().map { it.toSet() }
+
+    suspend fun getDislikedVideoIdsOnce(): Set<String> =
+        runCatching { libraryDao.getDislikedVideoIdsOnce().toSet() }.getOrDefault(emptySet())
+
     suspend fun toggleLike(track: Track): Boolean {
-        val nowMs = alternateClockMs()
         val currentlyLiked = libraryDao.isLiked(track.videoId)
+        return setLikeStatus(track, liked = !currentlyLiked)
+    }
+
+    suspend fun setLikeStatus(track: Track, liked: Boolean): Boolean {
+        val nowMs = alternateClockMs()
         val newLiked = likesSyncMutex.withLock {
-            if (currentlyLiked) {
+            if (!liked) {
                 libraryDao.deleteLikedSong(track.videoId)
                 libraryDao.deleteYtLikedSong(track.videoId)
                 false
             } else {
+                libraryDao.deleteDislikedSong(track.videoId)
+                libraryDao.deletePendingDislikeOp(track.videoId)
                 libraryDao.insertLikedSong(
                     LikedSongEntity(
                         videoId = track.videoId,
@@ -2644,6 +2737,64 @@ class MusicRepository(
             processPendingLikeOps(nowMs = nowMs)
         }
         return newLiked
+    }
+
+    suspend fun toggleDislike(track: Track): Boolean {
+        val currentlyDisliked = libraryDao.isDisliked(track.videoId)
+        return setDislikeStatus(track, disliked = !currentlyDisliked)
+    }
+
+    suspend fun setDislikeStatus(track: Track, disliked: Boolean): Boolean {
+        val nowMs = alternateClockMs()
+        val newDisliked = likesSyncMutex.withLock {
+            if (!disliked) {
+                libraryDao.deleteDislikedSong(track.videoId)
+                false
+            } else {
+                libraryDao.deleteLikedSong(track.videoId)
+                libraryDao.deleteYtLikedSong(track.videoId)
+                libraryDao.deletePendingLikeOp(track.videoId)
+                libraryDao.insertDislikedSong(
+                    DislikedSongEntity(
+                        videoId = track.videoId,
+                        title = track.title,
+                        artist = track.artist,
+                        artistId = track.artistId,
+                        album = track.album,
+                        albumId = track.albumId,
+                        artworkUrl = track.artworkUrl,
+                        durationText = track.durationText,
+                        durationMs = track.durationMs,
+                        dislikedAtMs = nowMs
+                    )
+                )
+                true
+            }
+        }
+        val isLocalTrack = track.isLocal || !track.localUri.isNullOrBlank() || track.videoId.startsWith("local_")
+        if (!isLocalTrack && ytMusicClient.getCurrentSessionContext()?.cookies?.isNotBlank() == true) {
+            libraryDao.upsertPendingDislikeOp(
+                PendingDislikeOpEntity(
+                    videoId = track.videoId,
+                    disliked = newDisliked,
+                    title = track.title,
+                    artist = track.artist,
+                    artistId = track.artistId,
+                    album = track.album,
+                    albumId = track.albumId,
+                    artworkUrl = track.artworkUrl,
+                    durationText = track.durationText,
+                    durationMs = track.durationMs,
+                    isExplicit = track.isExplicit,
+                    createdAtMs = nowMs,
+                    attempts = 0,
+                    nextAttemptAtMs = 0L,
+                    lastError = null
+                )
+            )
+            processPendingDislikeOps(nowMs = nowMs)
+        }
+        return newDisliked
     }
 
     fun observePlaylists(): Flow<List<PlaylistEntity>> = libraryDao.observePlaylists()

@@ -2833,6 +2833,8 @@ internal fun SettingsDiagnosticsPage(
         ?: remember { mutableStateOf(PlaybackTrackerDiagnostics()) })
     val isSyncingYt by (viewModel?.isSyncingYt?.collectAsState()
         ?: remember { mutableStateOf(false) })
+    val transitionEntries by SonoraPlaybackBridge.transitionDiagnostics.collectAsState()
+    val liveAudioTelemetry by SonoraPlaybackBridge.liveTelemetry.collectAsState()
 
     var isSendingTestPing by remember { mutableStateOf(false) }
     var testPingResult by remember { mutableStateOf<PlaybackTestPingResult?>(null) }
@@ -3037,6 +3039,131 @@ internal fun SettingsDiagnosticsPage(
                                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                                         color = codeColor
                                     )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+        }
+
+        item {
+            SettingsSectionTitle("Transiciones de audio (últimas 20)")
+            GlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .testTag("diag_audio_transitions_card"),
+                shape = RoundedCornerShape(20.dp),
+                borderWidth = 0.dp
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val timeFmt = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        SettingsIconTile(icon = Icons.Rounded.GraphicEq, tileColor = Color(0xFF5856D6))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Motor de transiciones (Logcat: Transition)",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = SonoraTextPrimary
+                            )
+                            Text(
+                                text = "Sesión única · Offload desactivado · PCM 16-bit (sin Float)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = SonoraTextSecondary
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(color = SettingsDividerColor)
+                    DiagnosticKvRow(
+                        "AudioSessionId actual",
+                        liveAudioTelemetry.audioSessionId.takeIf { it > 0 }?.toString() ?: "--"
+                    )
+                    DiagnosticKvRow(
+                        "Salida actual",
+                        "${liveAudioTelemetry.codec} · ${if (liveAudioTelemetry.sampleRateHz > 0) "${liveAudioTelemetry.sampleRateHz} Hz" else "--"}"
+                    )
+                    DiagnosticKvRow("Transiciones registradas", "${transitionEntries.size} / 20")
+
+                    if (transitionEntries.isEmpty()) {
+                        Text(
+                            text = "Reproduce o cambia de canción para registrar aquí las últimas 20 transiciones.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SonoraTextTertiary
+                        )
+                    } else {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            transitionEntries.take(20).forEach { entry ->
+                                val outRate = if (entry.outputSampleRateHz > 0) "${entry.outputSampleRateHz} Hz" else "--"
+                                val inRate = if (entry.incomingSampleRateHz > 0) "${entry.incomingSampleRateHz} Hz" else "--"
+                                val skipLabel = when {
+                                    !entry.skipSilenceConfigured -> "Apagado"
+                                    entry.skipSilenceReenabledAfter4s -> "Diferido 4s → Reactivado"
+                                    !entry.skipSilenceActiveAtStart -> "Pausado 4s iniciales"
+                                    else -> "Activo"
+                                }
+                                val hasIssue = entry.audioSessionChanged ||
+                                    entry.effectsRecreated ||
+                                    entry.underrunCount > 0 ||
+                                    !entry.sinkErrorDetail.isNullOrBlank()
+
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Color.Black.copy(alpha = 0.35f))
+                                        .padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Text(
+                                        text = "${timeFmt.format(Date(entry.timestampMs))} · ${entry.reason} · ${entry.trackTitle}",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = if (hasIssue) Color(0xFFFFB300) else SonoraTextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "Salida: ${entry.outputCodec} ($outRate) → Nueva: ${entry.incomingCodec} ($inRate)",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                        color = SonoraTextSecondary
+                                    )
+                                    Text(
+                                        text = "Sesión #${entry.audioSessionId} · Cambió: ${if (entry.audioSessionChanged) "SÍ" else "NO"} · Efectos recreados: ${if (entry.effectsRecreated) "SÍ" else "NO"}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                        color = if (entry.audioSessionChanged || entry.effectsRecreated) Color(0xFFFFB300) else SonoraTextSecondary
+                                    )
+                                    Text(
+                                        text = "skipSilence: $skipLabel · Vel ${"%.2fx".format(entry.playbackSpeed)} · Tono ${"%.2fx".format(entry.playbackPitch)}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                        color = SonoraTextSecondary
+                                    )
+                                    if (entry.underrunCount > 0 || !entry.sinkErrorDetail.isNullOrBlank()) {
+                                        val errParts = buildList {
+                                            if (entry.underrunCount > 0) {
+                                                add("Underruns: ${entry.underrunCount} (${entry.lastUnderrunDetail.orEmpty()})")
+                                            }
+                                            if (!entry.sinkErrorDetail.isNullOrBlank()) {
+                                                add("SinkError: ${entry.sinkErrorDetail}")
+                                            }
+                                        }.joinToString(" · ")
+                                        Text(
+                                            text = errParts,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                            color = Color(0xFFFF453A)
+                                        )
+                                    }
                                 }
                             }
                         }

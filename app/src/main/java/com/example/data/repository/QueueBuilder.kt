@@ -31,6 +31,7 @@ object QueueBuilder {
         val historyArtists: Set<String> = emptySet(),
         val lastHourVideoIds: Set<String> = emptySet(),
         val lastHourDedupeKeys: Set<String> = emptySet(),
+        val dislikedVideoIds: Set<String> = emptySet(),
         val previouslyShownIds: Set<String> = emptySet(),
         val lastGenerationIds: Set<String> = emptySet(),
         val moodFilter: QueueMoodFilter = QueueMoodFilter.BALANCED,
@@ -145,7 +146,12 @@ object QueueBuilder {
                 input.relatedArtistTracks +
                 input.artistSongs +
                 input.extraSeedUpNextTracks
-            ).filter { it.videoId.isNotBlank() && it.videoId !in existingIds && it.videoId !in blocked1HourIds }
+            ).filter {
+                it.videoId.isNotBlank() &&
+                    it.videoId !in existingIds &&
+                    it.videoId !in blocked1HourIds &&
+                    it.videoId !in input.dislikedVideoIds
+            }
 
         val bestVersionByDedupeKey = linkedMapOf<String, Track>()
         for (cand in allRaw) {

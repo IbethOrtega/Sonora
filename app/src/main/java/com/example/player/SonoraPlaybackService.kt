@@ -17,10 +17,12 @@ import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
@@ -32,8 +34,14 @@ import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.audio.AudioOffloadSupport
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
@@ -87,10 +95,28 @@ class SonoraPlaybackService : MediaSessionService() {
     private var offlineManagerRef: com.example.data.repository.OfflineDownloadManager? = null
     private var visualizer: Visualizer? = null
     private var visualizerSessionId: Int = 0
+    private var sharedAudioSessionId: Int = 0
     private var audioManager: AudioManager? = null
     private var audioDeviceCallback: AudioDeviceCallback? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val activeMediaIdFlow = MutableStateFlow<String?>(null)
+    private var skipSilenceGuardJob: Job? = null
+
+    @Volatile
+    private var preferredSkipSilence: Boolean = false
+
+    @Volatile
+    private var isInSkipSilenceGuard: Boolean = false
+
+    @Volatile
+    private var lastKnownOutputCodec: String = "--"
+
+    @Volatile
+    private var lastKnownOutputSampleRateHz: Int = 0
+
+    private val transitionTracker = TransitionDiagnosticTracker { entries ->
+        SonoraPlaybackBridge.updateTransitionDiagnostics(entries)
+    }
 
     @Volatile
     private var currentTrackIsLiked: Boolean = false
@@ -234,7 +260,31 @@ class SonoraPlaybackService : MediaSessionService() {
             .setBufferDurationsMs(15_000, 50_000, 850, 1_600)
             .build()
 
-        val player = ExoPlayer.Builder(this)
+        val renderersFactory = object : DefaultRenderersFactory(this) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean
+            ): AudioSink {
+                return DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(false)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setAudioOffloadSupportProvider { _, _ -> AudioOffloadSupport.DEFAULT_UNSUPPORTED }
+                    .build()
+            }
+        }
+
+        val offloadDisabledPrefs = TrackSelectionParameters.AudioOffloadPreferences.Builder()
+            .setAudioOffloadMode(TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED)
+            .build()
+
+        val audioMgr = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        audioManager = audioMgr
+        sharedAudioSessionId = audioMgr?.generateAudioSessionId()
+            ?.takeIf { it != AudioManager.ERROR && it > 0 }
+            ?: C.generateAudioSessionIdV21(this)
+
+        val player = ExoPlayer.Builder(this, renderersFactory)
             .setMediaSourceFactory(mediaSourceFactory)
             .setLoadControl(loadControl)
             .setAudioAttributes(audioAttributes, true)
@@ -243,31 +293,37 @@ class SonoraPlaybackService : MediaSessionService() {
             .build()
 
         primaryPlayerRef = player
+        player.audioSessionId = sharedAudioSessionId
+        player.skipSilenceEnabled = false
 
         player.trackSelectionParameters = player.trackSelectionParameters
             .buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true)
+            .setAudioOffloadPreferences(offloadDisabledPrefs)
             .build()
 
         val auxLoadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(6_000, 18_000, 500, 1_000)
             .build()
-        val auxPlayer = ExoPlayer.Builder(this)
+        val auxPlayer = ExoPlayer.Builder(this, renderersFactory)
             .setMediaSourceFactory(mediaSourceFactory)
             .setLoadControl(auxLoadControl)
             .setAudioAttributes(audioAttributes, false)
             .build().apply {
+                audioSessionId = sharedAudioSessionId
+                skipSilenceEnabled = false
                 trackSelectionParameters = trackSelectionParameters
                     .buildUpon()
                     .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true)
+                    .setAudioOffloadPreferences(offloadDisabledPrefs)
                     .build()
             }
         crossfadePlayer = auxPlayer
 
         val effects = AudioEffectsController(app.preferences)
         audioEffectsController = effects
-        effects.attachToSession(player.audioSessionId)
-        attachVisualizerSafe(player.audioSessionId)
+        effects.attachToSession(sharedAudioSessionId)
+        attachVisualizerSafe(sharedAudioSessionId)
         setupAudioRouteObserver(effects)
 
         fun pushTelemetrySnapshot() {
@@ -293,13 +349,189 @@ class SonoraPlaybackService : MediaSessionService() {
             )
         }
 
-        player.addListener(object : Player.Listener {
-            override fun onAudioSessionIdChanged(audioSessionId: Int) {
-                effects.attachToSession(audioSessionId)
-                attachVisualizerSafe(audioSessionId)
+        fun formatLabel(fmt: Format?): String {
+            if (fmt == null) return "--"
+            return fmt.codecs?.takeIf { it.isNotBlank() }
+                ?: fmt.sampleMimeType?.substringAfter("/")?.uppercase()
+                ?: "--"
+        }
+
+        fun transitionReasonLabel(reason: Int): String = when (reason) {
+            Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT -> "REPEAT"
+            Player.MEDIA_ITEM_TRANSITION_REASON_AUTO -> "AUTO"
+            Player.MEDIA_ITEM_TRANSITION_REASON_SEEK -> "SEEK"
+            Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED -> "PLAYLIST"
+            else -> "REASON($reason)"
+        }
+
+        fun beginTrackTransitionGuard(mediaItem: MediaItem?, reason: Int) {
+            val item = mediaItem ?: return
+            val id = item.mediaId.takeIf { it.isNotBlank() } ?: return
+            val title = item.mediaMetadata.title?.toString()?.takeIf { it.isNotBlank() } ?: id
+            val incomingFmt = player.audioFormat
+            val params = player.playbackParameters
+
+            // Freeze AudioFX parameters during the initial seconds of the song.
+            effects.notifyTrackTransitionStarted(4_000L)
+
+            // Disable skipSilence for the first 4 seconds of each song, then re-enable if configured.
+            skipSilenceGuardJob?.cancel()
+            val shouldGuardSkipSilence = preferredSkipSilence
+            isInSkipSilenceGuard = shouldGuardSkipSilence
+            player.skipSilenceEnabled = false
+            auxPlayer.skipSilenceEnabled = false
+
+            val currentSessionId = player.audioSessionId
+            val sessionChanged = sharedAudioSessionId > 0 && currentSessionId != sharedAudioSessionId
+            val effectsRecreatedNow = if (currentSessionId > 0) {
+                effects.attachToSession(currentSessionId) || attachVisualizerSafe(currentSessionId)
+            } else {
+                false
+            }
+
+            transitionTracker.recordTransition(
+                videoId = id,
+                trackTitle = title,
+                reason = transitionReasonLabel(reason),
+                outputCodec = lastKnownOutputCodec,
+                outputSampleRateHz = lastKnownOutputSampleRateHz,
+                incomingCodec = formatLabel(incomingFmt),
+                incomingSampleRateHz = incomingFmt?.sampleRate?.takeIf { it > 0 } ?: 0,
+                audioSessionId = currentSessionId,
+                audioSessionChanged = sessionChanged,
+                effectsRecreated = effectsRecreatedNow,
+                skipSilenceConfigured = preferredSkipSilence,
+                skipSilenceActiveAtStart = player.skipSilenceEnabled,
+                playbackSpeed = params.speed,
+                playbackPitch = params.pitch,
+                offloadDisabled = true,
+                floatOutputDisabled = true
+            )
+
+            if (shouldGuardSkipSilence) {
+                skipSilenceGuardJob = serviceScope.launch {
+                    var playedGuardMs = 0L
+                    while (isActive) {
+                        delay(200L)
+                        if (player.isPlaying) {
+                            playedGuardMs += 200L
+                        }
+                        val posMs = player.currentPosition
+                        val pastFourSeconds = (posMs >= 4_000L && playedGuardMs >= 1_500L) || playedGuardMs >= 4_000L
+                        if (pastFourSeconds) {
+                            break
+                        }
+                    }
+                    isInSkipSilenceGuard = false
+                    if (preferredSkipSilence) {
+                        player.skipSilenceEnabled = true
+                        transitionTracker.markSkipSilenceReenabled()
+                    }
+                }
+            }
+        }
+
+        player.addAnalyticsListener(object : AnalyticsListener {
+            override fun onAudioSessionIdChanged(
+                eventTime: AnalyticsListener.EventTime,
+                audioSessionId: Int
+            ) {
+                val changed = sharedAudioSessionId > 0 && audioSessionId != sharedAudioSessionId
+                val recreated = if (audioSessionId > 0) {
+                    effects.attachToSession(audioSessionId) || attachVisualizerSafe(audioSessionId)
+                } else {
+                    false
+                }
+                transitionTracker.recordSessionIdChange(
+                    newSessionId = audioSessionId,
+                    changedFromExpected = changed,
+                    effectsRecreated = recreated
+                )
                 pushTelemetrySnapshot()
             }
 
+            override fun onAudioInputFormatChanged(
+                eventTime: AnalyticsListener.EventTime,
+                format: Format,
+                decoderReuseEvaluation: DecoderReuseEvaluation?
+            ) {
+                transitionTracker.updateCurrentInputFormat(
+                    codec = formatLabel(format),
+                    sampleRateHz = format.sampleRate.takeIf { it > 0 } ?: 0
+                )
+                pushTelemetrySnapshot()
+            }
+
+            override fun onAudioTrackInitialized(
+                eventTime: AnalyticsListener.EventTime,
+                audioTrackConfig: AudioSink.AudioTrackConfig
+            ) {
+                val outCodec = encodingLabel(audioTrackConfig.encoding)
+                val outRate = audioTrackConfig.sampleRate.takeIf { it > 0 } ?: 0
+                lastKnownOutputCodec = outCodec
+                lastKnownOutputSampleRateHz = outRate
+                transitionTracker.updateCurrentOutputFormat(outCodec, outRate)
+            }
+
+            override fun onAudioUnderrun(
+                eventTime: AnalyticsListener.EventTime,
+                bufferSize: Int,
+                bufferSizeMs: Long,
+                elapsedSinceLastFeedMs: Long
+            ) {
+                transitionTracker.recordAudioUnderrun(bufferSize, bufferSizeMs, elapsedSinceLastFeedMs)
+            }
+
+            override fun onAudioSinkError(
+                eventTime: AnalyticsListener.EventTime,
+                audioSinkError: Exception
+            ) {
+                transitionTracker.recordAudioSinkError(
+                    audioSinkError.localizedMessage ?: audioSinkError.javaClass.simpleName
+                )
+            }
+        })
+
+        auxPlayer.addAnalyticsListener(object : AnalyticsListener {
+            override fun onAudioSessionIdChanged(
+                eventTime: AnalyticsListener.EventTime,
+                audioSessionId: Int
+            ) {
+                val changed = sharedAudioSessionId > 0 && audioSessionId != sharedAudioSessionId
+                val recreated = if (audioSessionId > 0) {
+                    effects.attachToSession(audioSessionId) || attachVisualizerSafe(audioSessionId)
+                } else {
+                    false
+                }
+                if (changed || recreated) {
+                    transitionTracker.recordSessionIdChange(
+                        newSessionId = audioSessionId,
+                        changedFromExpected = changed,
+                        effectsRecreated = recreated
+                    )
+                }
+            }
+
+            override fun onAudioUnderrun(
+                eventTime: AnalyticsListener.EventTime,
+                bufferSize: Int,
+                bufferSizeMs: Long,
+                elapsedSinceLastFeedMs: Long
+            ) {
+                transitionTracker.recordAudioUnderrun(bufferSize, bufferSizeMs, elapsedSinceLastFeedMs)
+            }
+
+            override fun onAudioSinkError(
+                eventTime: AnalyticsListener.EventTime,
+                audioSinkError: Exception
+            ) {
+                transitionTracker.recordAudioSinkError(
+                    audioSinkError.localizedMessage ?: audioSinkError.javaClass.simpleName
+                )
+            }
+        })
+
+        player.addListener(object : Player.Listener {
             override fun onTracksChanged(tracks: Tracks) {
                 pushTelemetrySnapshot()
             }
@@ -316,16 +548,20 @@ class SonoraPlaybackService : MediaSessionService() {
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                effects.isPlaybackActive = isPlaying
                 if (!isPlaying) {
                     SonoraPlaybackBridge.updateVisualizerBars(List(24) { 0f })
                 } else {
-                    attachVisualizerSafe(player.audioSessionId)
+                    if (player.audioSessionId > 0) {
+                        attachVisualizerSafe(player.audioSessionId)
+                    }
                 }
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                activeMediaIdFlow.value = mediaItem?.mediaId?.takeIf { it.isNotBlank() }
-                    ?: player.currentMediaItem?.mediaId?.takeIf { it.isNotBlank() }
+                val resolvedItem = mediaItem ?: player.currentMediaItem
+                activeMediaIdFlow.value = resolvedItem?.mediaId?.takeIf { it.isNotBlank() }
+                beginTrackTransitionGuard(resolvedItem, reason)
                 pushSessionCustomLayout(player)
             }
 
@@ -348,11 +584,31 @@ class SonoraPlaybackService : MediaSessionService() {
         }
 
         serviceScope.launch {
+            SonoraPlaybackBridge.prePlaybackPrepareNonce.collect { nonce ->
+                if (nonce > 0L) {
+                    effects.ensurePreparedBeforePlayback()
+                }
+            }
+        }
+
+        serviceScope.launch {
             app.preferences.settingsFlow
                 .map { it.skipSilence }
                 .distinctUntilChanged()
                 .collect { skipSilence ->
-                    player.skipSilenceEnabled = skipSilence
+                    preferredSkipSilence = skipSilence
+                    auxPlayer.skipSilenceEnabled = false
+                    if (!skipSilence) {
+                        skipSilenceGuardJob?.cancel()
+                        isInSkipSilenceGuard = false
+                        player.skipSilenceEnabled = false
+                    } else if (!isInSkipSilenceGuard) {
+                        if (player.isPlaying && player.currentPosition < 4_000L) {
+                            beginTrackTransitionGuard(player.currentMediaItem, Player.MEDIA_ITEM_TRANSITION_REASON_SEEK)
+                        } else {
+                            player.skipSilenceEnabled = true
+                        }
+                    }
                 }
         }
 
@@ -687,12 +943,26 @@ class SonoraPlaybackService : MediaSessionService() {
         return if (hasWired) AudioOutputRoute.WIRED else AudioOutputRoute.SPEAKER
     }
 
-    private fun attachVisualizerSafe(audioSessionId: Int) {
-        if (audioSessionId <= 0 || audioSessionId == visualizerSessionId) return
+    private fun encodingLabel(encoding: Int): String = when (encoding) {
+        C.ENCODING_PCM_16BIT -> "PCM 16-bit"
+        C.ENCODING_PCM_FLOAT -> "PCM Float"
+        C.ENCODING_PCM_24BIT -> "PCM 24-bit"
+        C.ENCODING_PCM_32BIT -> "PCM 32-bit"
+        C.ENCODING_PCM_8BIT -> "PCM 8-bit"
+        C.ENCODING_AAC_LC -> "AAC-LC"
+        C.ENCODING_AC3 -> "AC3"
+        C.ENCODING_E_AC3 -> "E-AC3"
+        C.ENCODING_MP3 -> "MP3"
+        else -> "Enc($encoding)"
+    }
+
+    private fun attachVisualizerSafe(audioSessionId: Int): Boolean {
+        if (audioSessionId <= 0 || audioSessionId == visualizerSessionId) return false
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            return
+            return false
         }
         releaseVisualizer()
+        var attached = false
         runCatching {
             val vis = Visualizer(audioSessionId)
             val range = Visualizer.getCaptureSizeRange()
@@ -722,7 +992,9 @@ class SonoraPlaybackService : MediaSessionService() {
             vis.enabled = true
             visualizer = vis
             visualizerSessionId = audioSessionId
+            attached = true
         }
+        return attached
     }
 
     private fun releaseVisualizer() {
@@ -948,6 +1220,7 @@ class SonoraPlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        skipSilenceGuardJob?.cancel()
         preCueJob?.cancel()
         crossfadeJob?.cancel()
         releaseVisualizer()
