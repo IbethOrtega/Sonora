@@ -466,7 +466,9 @@ fun ThinSlider(
     onSeekTo: (Long) -> Unit,
     modifier: Modifier = Modifier,
     trackColor: Color = Color.White.copy(alpha = 0.24f),
-    activeProgressColor: Color = Color.White
+    activeProgressColor: Color = Color.White,
+    bufferedFraction: Float = 0f,
+    bufferColor: Color = Color.White.copy(alpha = 0.40f)
 ) {
     val livePosMs by positionMsFlow.collectAsStateWithLifecycle()
     val safeDuration = durationMs.coerceAtLeast(1L)
@@ -534,6 +536,14 @@ fun ThinSlider(
                     color = trackColor,
                     cornerRadius = radius
                 )
+                val clampedBuffer = bufferedFraction.coerceIn(0f, 1f)
+                if (clampedBuffer > fraction + 0.005f) {
+                    drawRoundRect(
+                        color = bufferColor,
+                        size = Size(size.width * clampedBuffer, h),
+                        cornerRadius = radius
+                    )
+                }
                 if (crossfadeZoneFraction > 0.005f) {
                     val zoneW = size.width * crossfadeZoneFraction.coerceIn(0f, 0.3f)
                     drawRoundRect(

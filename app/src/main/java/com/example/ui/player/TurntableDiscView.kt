@@ -180,14 +180,13 @@ fun TurntableDiscView(
             contentAlignment = Alignment.Center
         ) {
             val density = LocalDensity.current
-            // ~80% of available width, clamped so it never overflows shorter portrait viewports
+            // ~80% of available width, clamped so disc + 22dp ring never overflow compact portrait viewports
             val discDiameter: Dp = remember(maxWidth, maxHeight) {
                 val widthTarget = maxWidth * 0.80f
-                val heightBudget = (maxHeight - 40.dp).coerceAtLeast(180.dp)
-                minOf(widthTarget, heightBudget).coerceIn(180.dp, 360.dp)
+                val heightBudget = (maxHeight - 22.dp).coerceAtLeast(36.dp)
+                minOf(widthTarget, heightBudget).coerceIn(36.dp, 360.dp)
             }
             val ringDiameter: Dp = discDiameter + 22.dp
-            val labelDiameter: Dp = discDiameter * 0.62f
 
             val ringRadiusPx = with(density) { (ringDiameter / 2f).toPx() }
             val discRadiusPx = with(density) { (discDiameter / 2f).toPx() }
@@ -198,7 +197,7 @@ fun TurntableDiscView(
                 val dx = offset.x - cx
                 val dy = offset.y - cy
                 val dist = hypot(dx, dy)
-                // Accept touch along the outer vinyl rim & progress ring band
+                // Accept touch along the outer disc rim & progress ring band
                 if (dist < discRadiusPx * 0.72f || dist > ringRadiusPx + with(density) { 28.dp.toPx() }) {
                     return null
                 }
@@ -253,18 +252,18 @@ fun TurntableDiscView(
                     .testTag("turntable_progress_ring"),
                 contentAlignment = Alignment.Center
             ) {
-                // 1. Soft drop shadow underneath the vinyl + Circular Progress Ring + Glowing Knob
+                // 1. Soft drop shadow underneath the disc + Circular Progress Ring + Glowing Knob
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val center = Offset(size.width / 2f, size.height / 2f)
                     val ringRadius = (size.minDimension / 2f) - 8.dp.toPx()
                     val discRadius = discRadiusPx.coerceAtMost(ringRadius - 10.dp.toPx())
 
-                    // Soft projected drop shadow below the vinyl disc
+                    // Soft projected drop shadow below the disc
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = listOf(
-                                Color.Black.copy(alpha = 0.60f),
-                                Color.Black.copy(alpha = 0.24f),
+                                Color.Black.copy(alpha = 0.56f),
+                                Color.Black.copy(alpha = 0.22f),
                                 Color.Transparent
                             ),
                             center = Offset(center.x, center.y + 12.dp.toPx()),
@@ -333,111 +332,18 @@ fun TurntableDiscView(
                     )
                 }
 
-                // 2. Rotating Vinyl Disc (grooves + conical sweep sheen), with fixed top glass rim reflection
+                // 2. Full-Cover Disc (100% surface filled with static cover or square animated video, NEVER rotating)
                 Box(
                     modifier = Modifier
                         .size(discDiameter)
+                        .clip(CircleShape)
                         .testTag("turntable_vinyl_disc"),
                     contentAlignment = Alignment.Center
                 ) {
-                    Canvas(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer { rotationZ = spinAnim.value % 360f }
-                    ) {
-                        val center = Offset(size.width / 2f, size.height / 2f)
-                        val radius = size.minDimension / 2f
-                        val labelRadius = radius * 0.62f
-
-                        // Near-black vinyl body
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    Color(0xFF15151B),
-                                    Color(0xFF0E0E13),
-                                    Color(0xFF09090C)
-                                ),
-                                center = center,
-                                radius = radius
-                            ),
-                            radius = radius,
-                            center = center
-                        )
-
-                        // Fine concentric vinyl grooves (4% to 8% white)
-                        val grooveSpan = (radius - labelRadius - 6.dp.toPx()).coerceAtLeast(12f)
-                        val grooveCount = 16
-                        for (i in 1..grooveCount) {
-                            val t = i.toFloat() / grooveCount.toFloat()
-                            val r = labelRadius + 4.dp.toPx() + grooveSpan * t
-                            val alpha = when {
-                                i % 5 == 0 -> 0.08f
-                                i % 2 == 0 -> 0.055f
-                                else -> 0.04f
-                            }
-                            drawCircle(
-                                color = Color.White.copy(alpha = alpha),
-                                radius = r,
-                                center = center,
-                                style = Stroke(width = 0.75.dp.toPx())
-                            )
-                        }
-
-                        // Conical specular sheen (sweepGradient in 10% white) rotating with the vinyl
-                        drawCircle(
-                            brush = Brush.sweepGradient(
-                                colorStops = arrayOf(
-                                    0.00f to Color.Transparent,
-                                    0.10f to Color.White.copy(alpha = 0.10f),
-                                    0.22f to Color.Transparent,
-                                    0.50f to Color.Transparent,
-                                    0.60f to Color.White.copy(alpha = 0.10f),
-                                    0.72f to Color.Transparent,
-                                    1.00f to Color.Transparent
-                                ),
-                                center = center
-                            ),
-                            radius = radius - 1.dp.toPx(),
-                            center = center
-                        )
-
-                        // Subtle outer vinyl bevel
-                        drawCircle(
-                            color = Color.White.copy(alpha = 0.14f),
-                            radius = radius - 0.8.dp.toPx(),
-                            center = center,
-                            style = Stroke(width = 1.dp.toPx())
-                        )
-                    }
-
-                    // Non-rotating upper glass rim highlight
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val radius = size.minDimension / 2f
-                        drawArc(
-                            brush = Brush.horizontalGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    Color.White.copy(alpha = 0.28f),
-                                    Color.White.copy(alpha = 0.18f),
-                                    Color.Transparent
-                                )
-                            ),
-                            startAngle = 210f,
-                            sweepAngle = 120f,
-                            useCenter = false,
-                            topLeft = Offset(1.5.dp.toPx(), 1.5.dp.toPx()),
-                            size = Size((radius - 1.5.dp.toPx()) * 2f, (radius - 1.5.dp.toPx()) * 2f),
-                            style = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round)
-                        )
-                    }
-
-                    // 3. NON-ROTATING Central Label (62% of vinyl diameter) with circular TextureView / static cover
                     Box(
                         modifier = Modifier
-                            .size(labelDiameter)
-                            .clip(CircleShape)
-                            .border(1.dp, Color.White.copy(alpha = 0.20f), CircleShape)
-                            .testTag("turntable_center_label"),
+                            .fillMaxSize()
+                            .testTag("turntable_full_cover_surface"),
                         contentAlignment = Alignment.Center
                     ) {
                         if (isPreviewMode) {
@@ -455,7 +361,7 @@ fun TurntableDiscView(
                                             Brush.radialGradient(
                                                 colors = listOf(
                                                     Color.Transparent,
-                                                    coverGradient.activeStarTint.copy(alpha = 0.25f)
+                                                    coverGradient.activeStarTint.copy(alpha = 0.28f)
                                                 )
                                             )
                                         )
@@ -473,7 +379,7 @@ fun TurntableDiscView(
                                     canvasArtwork = if (animTrack.videoId == track.videoId) canvasArtwork else null,
                                     animatedArtworkEnabled = animatedArtworkEnabled,
                                     allowMobileData = allowMobileData,
-                                    preferPortrait = false, // Prefer motionDetailSquare; vertical crops center
+                                    preferPortrait = false, // Prefer motionDetailSquare; vertical crops center cleanly
                                     isPlaying = isPlaying,
                                     isPlayerActive = isPlayerActive,
                                     ambientPrimary = coverGradient.topColor,
@@ -493,27 +399,125 @@ fun TurntableDiscView(
                                 )
                             }
                         }
+                    }
 
-                        // Decorative center spindle hole (with subtle glass ring)
-                        Box(
-                            modifier = Modifier
-                                .size(13.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.28f))
-                                .border(0.75.dp, Color.White.copy(alpha = 0.45f), CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF0A0A0E))
+                    // 3. Rotating Vinyl Overlay ONLY (fine 3%-6% concentric grooves + conical specular sheen)
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { rotationZ = spinAnim.value % 360f }
+                            .testTag("turntable_rotating_grooves_overlay")
+                    ) {
+                        val center = Offset(size.width / 2f, size.height / 2f)
+                        val radius = size.minDimension / 2f
+                        val innerStart = (radius * 0.14f).coerceAtLeast(14.dp.toPx())
+                        val outerEnd = (radius - 4.dp.toPx()).coerceAtLeast(innerStart + 8f)
+
+                        // Fine concentric vinyl grooves (3% to 6% white) over the cover
+                        val grooveCount = 24
+                        val grooveSpan = (outerEnd - innerStart).coerceAtLeast(1f)
+                        for (i in 1..grooveCount) {
+                            val t = i.toFloat() / grooveCount.toFloat()
+                            val r = innerStart + grooveSpan * t
+                            val alpha = when {
+                                i % 6 == 0 -> 0.06f
+                                i % 2 == 0 -> 0.045f
+                                else -> 0.03f
+                            }
+                            drawCircle(
+                                color = Color.White.copy(alpha = alpha),
+                                radius = r,
+                                center = center,
+                                style = Stroke(width = 0.7.dp.toPx())
                             )
                         }
+
+                        // Soft conical specular sheen rotating over the cover
+                        drawCircle(
+                            brush = Brush.sweepGradient(
+                                colorStops = arrayOf(
+                                    0.00f to Color.Transparent,
+                                    0.10f to Color.White.copy(alpha = 0.11f),
+                                    0.22f to Color.Transparent,
+                                    0.50f to Color.Transparent,
+                                    0.60f to Color.White.copy(alpha = 0.11f),
+                                    0.72f to Color.Transparent,
+                                    1.00f to Color.Transparent
+                                ),
+                                center = center
+                            ),
+                            radius = radius - 1.dp.toPx(),
+                            center = center
+                        )
+                    }
+
+                    // 4. Non-rotating thin dark outer rim + upper glass rim highlight
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val radius = size.minDimension / 2f
+                        val center = Offset(size.width / 2f, size.height / 2f)
+
+                        // Thin dark outer rim
+                        drawCircle(
+                            color = Color.Black.copy(alpha = 0.56f),
+                            radius = radius - 1.dp.toPx(),
+                            center = center,
+                            style = Stroke(width = 2.dp.toPx())
+                        )
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.14f),
+                            radius = radius - 0.6.dp.toPx(),
+                            center = center,
+                            style = Stroke(width = 0.75.dp.toPx())
+                        )
+
+                        // Upper specular reflection arc
+                        drawArc(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    Color.White.copy(alpha = 0.34f),
+                                    Color.White.copy(alpha = 0.20f),
+                                    Color.Transparent
+                                )
+                            ),
+                            startAngle = 210f,
+                            sweepAngle = 120f,
+                            useCenter = false,
+                            topLeft = Offset(1.5.dp.toPx(), 1.5.dp.toPx()),
+                            size = Size((radius - 1.5.dp.toPx()) * 2f, (radius - 1.5.dp.toPx()) * 2f),
+                            style = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round)
+                        )
+                    }
+
+                    // 5. Small metallic center spindle hole
+                    Box(
+                        modifier = Modifier
+                            .size(16.dp)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.linearGradient(
+                                    colors = listOf(
+                                        Color(0xFFE7EBF3).copy(alpha = 0.85f),
+                                        Color(0xFF7D8391).copy(alpha = 0.85f),
+                                        Color(0xFFD5DAE5).copy(alpha = 0.85f)
+                                    )
+                                )
+                            )
+                            .border(0.75.dp, Color.White.copy(alpha = 0.45f), CircleShape)
+                            .testTag("turntable_spindle_hole"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF0A0A0E))
+                                .border(0.5.dp, Color.Black.copy(alpha = 0.70f), CircleShape)
+                        )
                     }
                 }
 
-                // 4. Optional Turntable Tonearm drawn via Canvas (400 ms smooth swing play/pause)
+                // 6. Optional Turntable Tonearm drawn via Canvas (400 ms smooth swing play/pause)
                 if (showTonearm) {
                     Canvas(
                         modifier = Modifier

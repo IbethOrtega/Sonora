@@ -296,3 +296,147 @@ fun SonoraLiquidModalSheet(
         }
     }
 }
+
+internal object PlayerLiquidGlassDebugRegistry {
+    @Volatile
+    var lastResolvedBackdrop: LayerBackdrop? = null
+
+    @Volatile
+    var lastDrawBackdropCount: Int = 0
+
+    fun reset() {
+        lastResolvedBackdrop = null
+        lastDrawBackdropCount = 0
+    }
+}
+
+/**
+ * Player-coherent Liquid Glass surface for Tocadiscos controls:
+ * - Draws strictly against the player's own [playerBackdrop] (`LayerBackdrop`), never [LocalSonoraBackdrop].
+ * - 10 dp blur + edge lens refraction.
+ * - Dominant cover color tint at 10%-16% (plus extra 10% black scrim when cover is very light).
+ * - 0.5 dp white 12% border and 14%-28% top specular sheen (brighter while pressed).
+ * - Optional vibrant inner radial glow when an active toggle (Shuffle / Repeat) is enabled.
+ * - When [enabled] is false (or API < 31 / preview without backdrop), renders a clean translucent fill without drawBackdrop.
+ */
+fun Modifier.sonoraPlayerLiquidGlassSurface(
+    playerBackdrop: LayerBackdrop?,
+    shape: Shape,
+    dominantColor: Color,
+    vibrantColor: Color,
+    isLightCover: Boolean = false,
+    isPressed: Boolean = false,
+    isActiveToggle: Boolean = false,
+    enabled: Boolean = true,
+    blurRadius: Dp = 10.dp,
+    borderWidth: Dp = 0.5.dp
+): Modifier = composed {
+    val hairlineBorder = BorderStroke(
+        width = borderWidth,
+        color = if (isActiveToggle) vibrantColor.copy(alpha = 0.58f) else Color.White.copy(alpha = 0.12f)
+    )
+    val tintAlpha = if (isActiveToggle) 0.16f else 0.13f
+    val topSpecAlpha = if (isPressed) 0.28f else 0.18f
+    val bottomSpecAlpha = if (isPressed) 0.14f else 0.06f
+    val specularBrush = Brush.verticalGradient(
+        0.0f to Color.White.copy(alpha = topSpecAlpha),
+        0.48f to Color.White.copy(alpha = 0.02f),
+        1.0f to Color.White.copy(alpha = bottomSpecAlpha)
+    )
+
+    if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && playerBackdrop != null) {
+        PlayerLiquidGlassDebugRegistry.lastResolvedBackdrop = playerBackdrop
+        PlayerLiquidGlassDebugRegistry.lastDrawBackdropCount += 1
+        this.drawBackdrop(
+            backdrop = playerBackdrop,
+            shape = { shape },
+            effects = {
+                vibrancy()
+                blur(blurRadius.toPx())
+                if (shape is CornerBasedShape && size.minDimension > 1f) {
+                    val maxRefractionPx = 36.dp.toPx()
+                    val heightPx = (size.minDimension * 0.42f)
+                        .coerceAtMost(maxRefractionPx)
+                        .coerceAtLeast(1f)
+                    val amountPx = (heightPx * 0.5f)
+                        .coerceAtMost(maxRefractionPx)
+                        .coerceAtLeast(0.5f)
+                    lens(
+                        refractionHeight = heightPx,
+                        refractionAmount = amountPx,
+                        depthEffect = false
+                    )
+                }
+            },
+            highlight = {
+                Highlight(
+                    width = borderWidth,
+                    alpha = if (isPressed) 0.38f else 0.24f,
+                    style = HighlightStyle.Default()
+                )
+            },
+            shadow = {
+                Shadow(
+                    radius = 10.dp,
+                    color = Color.Black.copy(alpha = 0.22f)
+                )
+            },
+            onDrawBackdrop = { drawBackdrop ->
+                drawBackdrop()
+            },
+            onDrawSurface = {
+                drawRect(dominantColor.copy(alpha = tintAlpha))
+                if (isLightCover) {
+                    drawRect(Color.Black.copy(alpha = 0.10f))
+                }
+                if (isActiveToggle) {
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                vibrantColor.copy(alpha = 0.34f),
+                                vibrantColor.copy(alpha = 0.10f),
+                                Color.Transparent
+                            ),
+                            radius = size.maxDimension * 0.72f
+                        )
+                    )
+                }
+                drawRect(specularBrush)
+            }
+        )
+            .border(hairlineBorder, shape)
+    } else {
+        val baseFill = if (!enabled) {
+            Color(0xFF14141A).copy(alpha = if (isPressed) 0.68f else 0.52f)
+        } else {
+            Color.Black.copy(alpha = if (isLightCover) 0.38f else 0.24f)
+        }
+        this
+            .clip(shape)
+            .background(baseFill)
+            .then(
+                if (enabled) {
+                    Modifier
+                        .background(dominantColor.copy(alpha = tintAlpha))
+                        .background(specularBrush)
+                } else {
+                    Modifier
+                }
+            )
+            .then(
+                if (isActiveToggle) {
+                    Modifier.background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                vibrantColor.copy(alpha = 0.32f),
+                                Color.Transparent
+                            )
+                        )
+                    )
+                } else {
+                    Modifier
+                }
+            )
+            .border(hairlineBorder, shape)
+    }
+}

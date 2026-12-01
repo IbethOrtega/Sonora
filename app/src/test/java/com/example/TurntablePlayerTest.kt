@@ -2,40 +2,58 @@ package com.example
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.os.BatteryManager
 import android.os.PowerManager
 import android.util.Base64
 import android.view.TextureView
+import android.view.ViewGroup
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.network.CanvasRepository
 import com.example.model.CanvasArtwork
 import com.example.model.CanvasSource
 import com.example.model.CanvasVariant
 import com.example.model.PlaybackOrigin
+import com.example.model.RepeatMode
 import com.example.model.SonoraSettings
 import com.example.model.Track
 import com.example.player.DjLiveState
 import com.example.player.PlaybackUiState
+import com.example.ui.components.PlayerLiquidGlassDebugRegistry
+import com.example.ui.components.ProvideSonoraBackdrop
+import com.example.ui.components.rememberSonoraLayerBackdrop
 import com.example.ui.player.NowPlayingScreen
 import com.example.ui.player.PlayerMotionDirection
 import com.example.ui.player.PlayerStylePreference
+import com.example.ui.player.TurntableBackdropFrameCopier
 import com.example.ui.player.TurntableBackdropPlayerHandle
 import com.example.ui.player.TurntableBackdropPlayerProvider
 import com.example.ui.player.TurntableBackdropView
 import com.example.ui.player.TurntableNowPlayingContent
 import com.example.ui.player.TurntablePreferencesStore
 import com.example.ui.player.TurntableSettingsState
+import com.example.ui.player.createTurntableBlurRenderEffect
 import com.example.ui.player.isLowPowerForAnimatedBackdrop
 import com.example.ui.player.shouldActivateBackdropVideo
+import com.example.ui.player.turntableBackdropBlurDp
+import com.example.ui.player.turntableBackdropMaxVideoSize
 import com.example.ui.theme.SonoraTheme
 import com.example.ui.theme.computeDynamicCanvasColors
+import com.kyant.backdrop.backdrops.LayerBackdrop
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import okhttp3.Interceptor
@@ -47,6 +65,9 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -67,6 +88,7 @@ class TurntablePlayerTest {
     private lateinit var context: Context
     private val createdCount = AtomicInteger(0)
     private val releasedCount = AtomicInteger(0)
+    private var attachedTextureViews = mutableListOf<TextureView>()
 
     private val sampleTrack = Track(
         videoId = "tt_track_01",
@@ -91,8 +113,13 @@ class TurntablePlayerTest {
         context = ApplicationProvider.getApplicationContext()
         CanvasRepository.clearCache()
         TurntablePreferencesStore.resetForTest(context)
+        PlayerLiquidGlassDebugRegistry.reset()
+        com.example.ui.player.TurntableBackdropBlurDebugRegistry.reset()
+        TurntableBackdropFrameCopier.captureOverrideForTest = null
+        TurntableBackdropPlayerProvider.lastRequestedMaxVideoSize = null
         createdCount.set(0)
         releasedCount.set(0)
+        attachedTextureViews.clear()
 
         val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
         shadowOf(powerManager).setIsPowerSaveMode(false)
@@ -101,7 +128,11 @@ class TurntablePlayerTest {
             createdCount.incrementAndGet()
             object : TurntableBackdropPlayerHandle {
                 private var released = false
-                override fun attachTextureView(textureView: TextureView) = Unit
+                override fun attachTextureView(textureView: TextureView) {
+                    if (!attachedTextureViews.contains(textureView)) {
+                        attachedTextureViews.add(textureView)
+                    }
+                }
                 override fun detachTextureView(textureView: TextureView) = Unit
                 override fun setPlaying(shouldPlay: Boolean) = Unit
                 override fun setCallbacks(onReady: () -> Unit, onError: () -> Unit) {
@@ -120,6 +151,10 @@ class TurntablePlayerTest {
     @After
     fun tearDown() {
         TurntableBackdropPlayerProvider.factoryForTest = null
+        TurntableBackdropFrameCopier.captureOverrideForTest = null
+        TurntableBackdropPlayerProvider.lastRequestedMaxVideoSize = null
+        com.example.ui.player.TurntableBackdropBlurDebugRegistry.reset()
+        PlayerLiquidGlassDebugRegistry.reset()
         TurntablePreferencesStore.resetForTest(context)
         CanvasRepository.clearCache()
         CanvasRepository.nowMillisProvider = { System.currentTimeMillis() }
@@ -187,22 +222,329 @@ class TurntablePlayerTest {
     }
 
     @Test
-    fun `turntable preferences default to Tocadiscos with animated backdrop spin and tonearm enabled`() {
+    fun `turntable preferences default to Tocadiscos 20 percent blur and player liquid glass enabled`() {
         val defaults = TurntablePreferencesStore.current(context)
         assertEquals(PlayerStylePreference.TURNTABLE, defaults.playerStyle)
         assertTrue(defaults.animatedBackdropEnabled)
         assertTrue(defaults.spinVinylOnPlay)
         assertTrue(defaults.showTonearm)
         assertFalse(defaults.wavyProgressBarEnabled)
+        assertEquals(20, defaults.backdropBlurPercent)
+        assertTrue(defaults.liquidGlassInPlayerEnabled)
+
+        assertEquals(0f, turntableBackdropBlurDp(0), 0.01f)
+        assertEquals(8f, turntableBackdropBlurDp(20), 0.01f)
+        assertEquals(40f, turntableBackdropBlurDp(100), 0.01f)
+
+        assertEquals(720 to 1280, turntableBackdropMaxVideoSize(0))
+        assertEquals(720 to 1280, turntableBackdropMaxVideoSize(20))
+        assertEquals(720 to 1280, turntableBackdropMaxVideoSize(30))
+        assertEquals(360 to 640, turntableBackdropMaxVideoSize(31))
+        assertEquals(360 to 640, turntableBackdropMaxVideoSize(100))
 
         TurntablePreferencesStore.setPlayerStyle(context, PlayerStylePreference.FULLSCREEN)
         TurntablePreferencesStore.setAnimatedBackdropEnabled(context, false)
         TurntablePreferencesStore.setWavyProgressBarEnabled(context, true)
+        TurntablePreferencesStore.setBackdropBlurPercent(context, 45)
+        TurntablePreferencesStore.setLiquidGlassInPlayerEnabled(context, false)
 
         val updated = TurntablePreferencesStore.current(context)
         assertEquals(PlayerStylePreference.FULLSCREEN, updated.playerStyle)
         assertFalse(updated.animatedBackdropEnabled)
         assertTrue(updated.wavyProgressBarEnabled)
+        assertEquals(45, updated.backdropBlurPercent)
+        assertFalse(updated.liquidGlassInPlayerEnabled)
+    }
+
+    @Test
+    fun `zero percent blur applies no RenderEffect and selects 720x1280 video cap`() {
+        assertNull(createTurntableBlurRenderEffect(blurPercent = 0, blurPx = 0f))
+        assertNotNull(createTurntableBlurRenderEffect(blurPercent = 20, blurPx = 24f))
+        assertNotNull(createTurntableBlurRenderEffect(blurPercent = 100, blurPx = 120f))
+
+        var blurPercent by mutableIntStateOf(0)
+        val gradient = computeDynamicCanvasColors(0xFF3E6C9C.toInt())
+
+        composeTestRule.setContent {
+            SonoraTheme {
+                TurntableBackdropView(
+                    track = sampleTrack,
+                    canvasArtwork = sampleCanvas,
+                    coverGradient = gradient,
+                    animatedArtworkEnabled = true,
+                    allowMobileData = true,
+                    animatedBackdropEnabled = true,
+                    blurPercent = blurPercent,
+                    isPlaying = true,
+                    isPlayerActive = true,
+                    reducedMotion = true
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        assertEquals(720 to 1280, TurntableBackdropPlayerProvider.lastRequestedMaxVideoSize)
+        assertTrue(attachedTextureViews.isNotEmpty())
+        assertNull(com.example.ui.player.TurntableBackdropBlurDebugRegistry.lastStaticRenderEffect)
+        assertNull(com.example.ui.player.TurntableBackdropBlurDebugRegistry.lastVideoRenderEffect)
+
+        blurPercent = 20
+        composeTestRule.waitForIdle()
+        assertEquals(720 to 1280, TurntableBackdropPlayerProvider.lastRequestedMaxVideoSize)
+        assertNotNull(com.example.ui.player.TurntableBackdropBlurDebugRegistry.lastStaticRenderEffect)
+        assertNotNull(com.example.ui.player.TurntableBackdropBlurDebugRegistry.lastVideoRenderEffect)
+
+        blurPercent = 45
+        composeTestRule.waitForIdle()
+        assertEquals(360 to 640, TurntableBackdropPlayerProvider.lastRequestedMaxVideoSize)
+        assertNotNull(com.example.ui.player.TurntableBackdropBlurDebugRegistry.lastStaticRenderEffect)
+        assertNotNull(com.example.ui.player.TurntableBackdropBlurDebugRegistry.lastVideoRenderEffect)
+    }
+
+    @Test
+    fun `player controls use player dedicated LayerBackdrop not app LocalSonoraBackdrop`() {
+        val posFlow = MutableStateFlow(42_000L)
+        val gradient = computeDynamicCanvasColors(0xFF3E6C9C.toInt())
+        var capturedAppBackdrop: LayerBackdrop? = null
+        var audioOutputOpened = false
+        var shuffleClicked = false
+        var repeatClicked = false
+
+        composeTestRule.setContent {
+            SonoraTheme {
+                val appBackdrop = rememberSonoraLayerBackdrop()
+                capturedAppBackdrop = appBackdrop
+                ProvideSonoraBackdrop(backdrop = appBackdrop, enabled = true) {
+                    TurntableNowPlayingContent(
+                        track = sampleTrack,
+                        playbackState = PlaybackUiState(
+                            currentTrack = sampleTrack,
+                            isPlaying = true,
+                            shuffleEnabled = true,
+                            repeatMode = RepeatMode.ALL,
+                            durationMs = 231_000L,
+                            playbackOrigin = PlaybackOrigin(label = "1989 (Taylor's Version)")
+                        ),
+                        positionMsFlow = posFlow,
+                        settings = SonoraSettings(
+                            animatedArtworkEnabled = false,
+                            animatedArtworkMobileData = true
+                        ),
+                        turntableSettings = TurntableSettingsState(
+                            liquidGlassInPlayerEnabled = true
+                        ),
+                        djLiveState = DjLiveState(),
+                        isLiked = false,
+                        isPlayerActive = true,
+                        canvasArtwork = null,
+                        coverGradient = gradient,
+                        motionDirection = PlayerMotionDirection.NEXT,
+                        reducedMotion = true,
+                        dismissDragModifier = androidx.compose.ui.Modifier,
+                        onCollapse = {},
+                        onNavigateToOrigin = {},
+                        onOpenAlbum = {},
+                        onOpenArtist = {},
+                        onToggleLike = {},
+                        onOpenOptions = {},
+                        onOpenAudioSheet = {},
+                        onOpenAudioOutput = { audioOutputOpened = true },
+                        onToggleShuffle = { shuffleClicked = true },
+                        onCycleRepeat = { repeatClicked = true },
+                        onSeekTo = {},
+                        onSkipPrevious = {},
+                        onTogglePlayPause = {},
+                        onSkipNext = {},
+                        onOpenLyrics = {},
+                        onAddToPlaylist = {},
+                        onOpenQueue = {},
+                        onOpenVoiceDj = {},
+                        onSwitchDjVibe = {},
+                        onStopDjLive = {},
+                        onRetry = {},
+                        onActiveVideoStateChanged = {}
+                    )
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        assertNotNull(capturedAppBackdrop)
+        assertTrue(PlayerLiquidGlassDebugRegistry.lastDrawBackdropCount > 0)
+        assertNotNull(PlayerLiquidGlassDebugRegistry.lastResolvedBackdrop)
+        assertNotSame(capturedAppBackdrop, PlayerLiquidGlassDebugRegistry.lastResolvedBackdrop)
+
+        // Verify shuffle, repeat, and 4-segment bottom pill including Salida de audio are rendered & interactive
+        composeTestRule.onNodeWithTag("now_playing_shuffle_button").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("now_playing_repeat_button").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("np_audio_output_button").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithText("Letras").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Playlist").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Salida de audio").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Cola").assertIsDisplayed()
+        composeTestRule.waitForIdle()
+
+        assertTrue(shuffleClicked)
+        assertTrue(repeatClicked)
+        assertTrue(audioOutputOpened)
+    }
+
+    @Test
+    fun `disabling liquidGlassInPlayerEnabled skips drawBackdrop on player controls`() {
+        val posFlow = MutableStateFlow(42_000L)
+        val gradient = computeDynamicCanvasColors(0xFF3E6C9C.toInt())
+
+        composeTestRule.setContent {
+            SonoraTheme {
+                TurntableNowPlayingContent(
+                    track = sampleTrack,
+                    playbackState = PlaybackUiState(
+                        currentTrack = sampleTrack,
+                        isPlaying = true,
+                        durationMs = 231_000L
+                    ),
+                    positionMsFlow = posFlow,
+                    settings = SonoraSettings(animatedArtworkEnabled = false),
+                    turntableSettings = TurntableSettingsState(
+                        liquidGlassInPlayerEnabled = false
+                    ),
+                    djLiveState = DjLiveState(),
+                    isLiked = false,
+                    isPlayerActive = true,
+                    canvasArtwork = null,
+                    coverGradient = gradient,
+                    motionDirection = PlayerMotionDirection.NEXT,
+                    reducedMotion = true,
+                    dismissDragModifier = androidx.compose.ui.Modifier,
+                    onCollapse = {},
+                    onNavigateToOrigin = {},
+                    onOpenAlbum = {},
+                    onOpenArtist = {},
+                    onToggleLike = {},
+                    onOpenOptions = {},
+                    onOpenAudioSheet = {},
+                    onSeekTo = {},
+                    onSkipPrevious = {},
+                    onTogglePlayPause = {},
+                    onSkipNext = {},
+                    onOpenLyrics = {},
+                    onAddToPlaylist = {},
+                    onOpenQueue = {},
+                    onOpenVoiceDj = {},
+                    onSwitchDjVibe = {},
+                    onStopDjLive = {},
+                    onRetry = {},
+                    onActiveVideoStateChanged = {}
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        assertEquals(0, PlayerLiquidGlassDebugRegistry.lastDrawBackdropCount)
+    }
+
+    @Test
+    fun `video frame copy runs at 180x320 while foregrounded and stops when offscreen or battery saver active`() {
+        val copyCount = AtomicInteger(0)
+        val capturedSizes = mutableListOf<Pair<Int, Int>>()
+        TurntableBackdropFrameCopier.captureOverrideForTest = { _, w, h ->
+            copyCount.incrementAndGet()
+            capturedSizes.add(w to h)
+            Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        }
+
+        val fakeLifecycleOwner = object : LifecycleOwner {
+            val registry = LifecycleRegistry(this).apply {
+                currentState = Lifecycle.State.STARTED
+            }
+            override val lifecycle: Lifecycle = registry
+        }
+
+        val posFlow = MutableStateFlow(15_000L)
+        val gradient = computeDynamicCanvasColors(0xFF3E6C9C.toInt())
+
+        composeTestRule.setContent {
+            SonoraTheme {
+                CompositionLocalProvider(LocalLifecycleOwner provides fakeLifecycleOwner) {
+                    TurntableNowPlayingContent(
+                        track = sampleTrack,
+                        playbackState = PlaybackUiState(
+                            currentTrack = sampleTrack,
+                            isPlaying = true,
+                            durationMs = 231_000L
+                        ),
+                        positionMsFlow = posFlow,
+                        settings = SonoraSettings(
+                            animatedArtworkEnabled = true,
+                            animatedArtworkMobileData = true
+                        ),
+                        turntableSettings = TurntableSettingsState(
+                            animatedBackdropEnabled = true
+                        ),
+                        djLiveState = DjLiveState(),
+                        isLiked = false,
+                        isPlayerActive = true,
+                        canvasArtwork = sampleCanvas,
+                        coverGradient = gradient,
+                        motionDirection = PlayerMotionDirection.NEXT,
+                        reducedMotion = false,
+                        dismissDragModifier = androidx.compose.ui.Modifier,
+                        onCollapse = {},
+                        onNavigateToOrigin = {},
+                        onOpenAlbum = {},
+                        onOpenArtist = {},
+                        onToggleLike = {},
+                        onOpenOptions = {},
+                        onOpenAudioSheet = {},
+                        onSeekTo = {},
+                        onSkipPrevious = {},
+                        onTogglePlayPause = {},
+                        onSkipNext = {},
+                        onOpenLyrics = {},
+                        onAddToPlaylist = {},
+                        onOpenQueue = {},
+                        onOpenVoiceDj = {},
+                        onSwitchDjVibe = {},
+                        onStopDjLive = {},
+                        onRetry = {},
+                        onActiveVideoStateChanged = {}
+                    )
+                }
+            }
+        }
+
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            copyCount.get() >= 1
+        }
+        assertEquals(180 to 320, capturedSizes.first())
+
+        // Background the app (ON_STOP -> offscreen) and verify frame copy stops immediately
+        composeTestRule.runOnUiThread {
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        }
+        composeTestRule.waitForIdle()
+        val countAfterStop = copyCount.get()
+        Thread.sleep(400L)
+        composeTestRule.waitForIdle()
+        assertEquals(countAfterStop, copyCount.get())
+
+        // Resume foreground -> copying resumes
+        composeTestRule.runOnUiThread {
+            fakeLifecycleOwner.registry.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            copyCount.get() > countAfterStop
+        }
+
+        // Enable Battery Saver -> copying stops immediately
+        val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+        shadowOf(powerManager).setIsPowerSaveMode(true)
+        context.sendBroadcast(Intent(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
+        composeTestRule.waitForIdle()
+        val countAfterBatterySaver = copyCount.get()
+        Thread.sleep(400L)
+        composeTestRule.waitForIdle()
+        assertEquals(countAfterBatterySaver, copyCount.get())
     }
 
     @Test
@@ -263,6 +605,7 @@ class TurntablePlayerTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("turntable_now_playing_screen").assertIsDisplayed()
         composeTestRule.onNodeWithTag("turntable_disc_section").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("turntable_full_cover_surface").assertIsDisplayed()
         assertEquals(1, createdCount.get())
         assertEquals(0, releasedCount.get())
 

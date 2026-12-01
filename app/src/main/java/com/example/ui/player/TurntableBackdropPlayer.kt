@@ -18,6 +18,7 @@ import android.view.TextureView
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.annotation.OptIn
+import androidx.annotation.RequiresApi
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -41,7 +42,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
-import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asComposeRenderEffect
@@ -52,6 +52,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -75,19 +76,30 @@ import com.example.model.CanvasArtwork
 import com.example.model.Track
 import com.example.ui.components.upgradeArtworkUrl
 import com.example.ui.theme.CoverGradientSpec
+import com.example.ui.theme.SonoraTheme
+import com.example.ui.theme.computeDynamicCanvasColors
+import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
+internal const val TURNTABLE_FRAME_COPY_WIDTH = 180
+internal const val TURNTABLE_FRAME_COPY_HEIGHT = 320
+internal const val TURNTABLE_FRAME_COPY_INTERVAL_MS = 250L
+
 /**
  * Abstract handle around the low-resolution second ExoPlayer so tests can verify
- * creation/release behavior cleanly on JVM/Robolectric as well as real devices.
+ * creation/release behavior and max-video resolution cleanly on JVM/Robolectric and devices.
  */
 interface TurntableBackdropPlayerHandle {
     fun attachTextureView(textureView: TextureView)
     fun detachTextureView(textureView: TextureView)
     fun setPlaying(shouldPlay: Boolean)
     fun setCallbacks(onReady: () -> Unit, onError: () -> Unit)
+    fun updateMaxVideoSize(maxWidth: Int, maxHeight: Int) {}
     fun release()
 }
 
@@ -95,13 +107,26 @@ internal object TurntableBackdropPlayerProvider {
     @Volatile
     var factoryForTest: ((Context, String) -> TurntableBackdropPlayerHandle)? = null
 
+    @Volatile
+    var lastRequestedMaxVideoSize: Pair<Int, Int>? = null
+
     @OptIn(UnstableApi::class)
-    fun create(context: Context, streamUrl: String): TurntableBackdropPlayerHandle {
-        factoryForTest?.let { return it(context, streamUrl) }
+    fun create(
+        context: Context,
+        streamUrl: String,
+        maxWidth: Int = 720,
+        maxHeight: Int = 1280
+    ): TurntableBackdropPlayerHandle {
+        lastRequestedMaxVideoSize = maxWidth to maxHeight
+        factoryForTest?.let {
+            val handle = it(context, streamUrl)
+            handle.updateMaxVideoSize(maxWidth, maxHeight)
+            return handle
+        }
 
         val trackSelector = DefaultTrackSelector(context).apply {
             parameters = buildUponParameters()
-                .setMaxVideoSize(360, 640)
+                .setMaxVideoSize(maxWidth, maxHeight)
                 .setForceLowestBitrate(false)
                 .build()
         }
@@ -121,6 +146,7 @@ internal object TurntableBackdropPlayerProvider {
 
         return object : TurntableBackdropPlayerHandle {
             private var listener: Player.Listener? = null
+            private var currentMaxSize = maxWidth to maxHeight
 
             override fun attachTextureView(textureView: TextureView) {
                 exoPlayer.setVideoTextureView(textureView)
@@ -132,6 +158,16 @@ internal object TurntableBackdropPlayerProvider {
 
             override fun setPlaying(shouldPlay: Boolean) {
                 exoPlayer.playWhenReady = shouldPlay
+            }
+
+            override fun updateMaxVideoSize(maxWidth: Int, maxHeight: Int) {
+                val target = maxWidth to maxHeight
+                lastRequestedMaxVideoSize = target
+                if (currentMaxSize == target) return
+                currentMaxSize = target
+                trackSelector.parameters = trackSelector.buildUponParameters()
+                    .setMaxVideoSize(maxWidth, maxHeight)
+                    .build()
             }
 
             override fun setCallbacks(onReady: () -> Unit, onError: () -> Unit) {
@@ -162,6 +198,41 @@ internal object TurntableBackdropPlayerProvider {
             }
         }
     }
+}
+
+internal object TurntableBackdropFrameCopier {
+    @Volatile
+    var captureOverrideForTest: ((TextureView?, Int, Int) -> Bitmap?)? = null
+
+    fun capture(
+        textureView: TextureView?,
+        width: Int = TURNTABLE_FRAME_COPY_WIDTH,
+        height: Int = TURNTABLE_FRAME_COPY_HEIGHT
+    ): Bitmap? {
+        captureOverrideForTest?.let { return it(textureView, width, height) }
+        val tv = textureView ?: return null
+        if (!tv.isAvailable || tv.width <= 0 || tv.height <= 0) return null
+        return runCatching { tv.getBitmap(width, height) }.getOrNull()
+    }
+}
+
+internal object TurntableBackdropBlurDebugRegistry {
+    @Volatile
+    var lastStaticRenderEffect: RenderEffect? = null
+
+    @Volatile
+    var lastVideoRenderEffect: RenderEffect? = null
+
+    fun reset() {
+        lastStaticRenderEffect = null
+        lastVideoRenderEffect = null
+    }
+}
+
+@RequiresApi(Build.VERSION_CODES.S)
+internal fun createTurntableBlurRenderEffect(blurPercent: Int, blurPx: Float): RenderEffect? {
+    if (blurPercent.coerceIn(0, 100) <= 0 || blurPx < 0.5f) return null
+    return RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.MIRROR)
 }
 
 internal fun isLowPowerForAnimatedBackdrop(
@@ -245,12 +316,14 @@ private data class BackdropTrackKey(
 )
 
 /**
- * Full-screen blurred turntable backdrop with:
- * - Static blurred cover art (RenderEffect 50dp on Android 12+; 48px bilinear upscale on <12)
- * - Optional low-res muted looping video backdrop when animated artwork + "Fondo animado" are active,
- *   automatically disabled on battery saver / <15% battery and released when closing, opening lyrics/queue, or backgrounded.
- * - 45% darkening + NowPlayingPalette vertical gradient + 2% monochrome fine noise to prevent banding.
- * - 600 ms crossfade when changing tracks.
+ * Full-screen adjustable-blur turntable backdrop with:
+ * - Solid dark cover-palette base underneath so Home never shows through.
+ * - Adjustable blur (`0%..100%`, radius = `value * 0.4 dp`; `0%` = sharp without RenderEffect; `100%` = 40 dp).
+ * - Optional muted looping video backdrop capped at `720x1280` when blur <= 30% else `360x640`,
+ *   released immediately on close, lyrics/queue, ON_STOP, or battery saver / <15% battery.
+ * - Optional [playerBackdrop] (`LayerBackdrop`) attachment + 4 fps (`250 ms`) `180x320` frame copy drawn behind
+ *   the 60 fps `TextureView` so player Liquid Glass refracts live animated backdrop colors cleanly.
+ * - 25% darkening scrim + top/bottom readability gradients + 2% monochrome fine noise.
  */
 @Composable
 fun TurntableBackdropView(
@@ -260,60 +333,71 @@ fun TurntableBackdropView(
     animatedArtworkEnabled: Boolean,
     allowMobileData: Boolean,
     animatedBackdropEnabled: Boolean,
+    blurPercent: Int = 20,
     isPlaying: Boolean,
     isPlayerActive: Boolean,
     reducedMotion: Boolean,
+    playerBackdrop: LayerBackdrop? = null,
+    isPreviewMode: Boolean = false,
+    previewHasAnimatedCover: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val isLowPowerDisabled = rememberLowPowerBackdropDisabled(context)
+    val clampedBlurPercent = blurPercent.coerceIn(0, 100)
+    val isLowPowerDisabled = if (isPreviewMode) false else rememberLowPowerBackdropDisabled(context)
 
     var isLifecycleStarted by remember(lifecycleOwner) {
         mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
     }
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_START -> isLifecycleStarted = true
-                Lifecycle.Event.ON_STOP -> isLifecycleStarted = false
-                else -> Unit
+    if (!isPreviewMode) {
+        DisposableEffect(lifecycleOwner) {
+            val observer = LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_START -> isLifecycleStarted = true
+                    Lifecycle.Event.ON_STOP -> isLifecycleStarted = false
+                    else -> Unit
+                }
             }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose {
+                lifecycleOwner.lifecycle.removeObserver(observer)
+            }
         }
     }
 
-    var isOnUnmeteredNetwork by remember(context) { mutableStateOf(checkBackdropUnmetered(context)) }
-    DisposableEffect(context, allowMobileData) {
-        if (allowMobileData) {
-            isOnUnmeteredNetwork = true
-            return@DisposableEffect onDispose {}
-        }
-        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-        if (cm == null) {
-            isOnUnmeteredNetwork = true
-            return@DisposableEffect onDispose {}
-        }
-        isOnUnmeteredNetwork = checkBackdropUnmetered(context)
-        val callback = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) {
-                isOnUnmeteredNetwork = checkBackdropUnmetered(context)
+    var isOnUnmeteredNetwork by remember(context) {
+        mutableStateOf(if (isPreviewMode) true else checkBackdropUnmetered(context))
+    }
+    if (!isPreviewMode) {
+        DisposableEffect(context, allowMobileData) {
+            if (allowMobileData) {
+                isOnUnmeteredNetwork = true
+                return@DisposableEffect onDispose {}
             }
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            if (cm == null) {
+                isOnUnmeteredNetwork = true
+                return@DisposableEffect onDispose {}
+            }
+            isOnUnmeteredNetwork = checkBackdropUnmetered(context)
+            val callback = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    isOnUnmeteredNetwork = checkBackdropUnmetered(context)
+                }
 
-            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
-                isOnUnmeteredNetwork = isBackdropUnmeteredCaps(caps)
-            }
+                override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                    isOnUnmeteredNetwork = isBackdropUnmeteredCaps(caps)
+                }
 
-            override fun onLost(network: Network) {
-                isOnUnmeteredNetwork = checkBackdropUnmetered(context)
+                override fun onLost(network: Network) {
+                    isOnUnmeteredNetwork = checkBackdropUnmetered(context)
+                }
             }
-        }
-        runCatching { cm.registerDefaultNetworkCallback(callback) }
-        onDispose {
-            runCatching { cm.unregisterNetworkCallback(callback) }
+            runCatching { cm.registerDefaultNetworkCallback(callback) }
+            onDispose {
+                runCatching { cm.unregisterNetworkCallback(callback) }
+            }
         }
     }
 
@@ -326,15 +410,23 @@ fun TurntableBackdropView(
 
     // Generate 2% fine noise tile once per composition to avoid color banding
     val noiseBrush = remember { createFineNoiseShaderBrush(tileSize = 128) }
+    val backdropLayerMod = if (
+        playerBackdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    ) {
+        Modifier.layerBackdrop(playerBackdrop)
+    } else {
+        Modifier
+    }
 
     Box(
         modifier = modifier
             .fillMaxSize()
+            .then(backdropLayerMod)
             .background(coverGradient.bottomColor)
             .clipToBounds()
             .testTag("turntable_backdrop")
     ) {
-        // 600 ms crossfade between track backdrops (Requirement 2c)
+        // 600 ms crossfade between track backdrops
         Crossfade(
             targetState = BackdropTrackKey(track.videoId, track.artworkUrl),
             animationSpec = tween(durationMillis = if (reducedMotion) 120 else 600),
@@ -343,30 +435,59 @@ fun TurntableBackdropView(
         ) { key ->
             val isCurrentTrack = key.videoId == track.videoId
             var hasVideoError by remember(key.videoId, backdropStreamUrl) { mutableStateOf(false) }
+            var capturedVideoFrame by remember(key.videoId, backdropStreamUrl) {
+                mutableStateOf<ImageBitmap?>(null)
+            }
 
-            val canPlayBackdropVideo = isCurrentTrack && shouldActivateBackdropVideo(
-                animatedBackdropSetting = animatedBackdropEnabled,
-                animatedArtworkEnabled = animatedArtworkEnabled,
-                isLowPowerDisabled = isLowPowerDisabled,
-                streamUrl = backdropStreamUrl,
-                hasUnmeteredOrMobileAllowed = allowMobileData || isOnUnmeteredNetwork,
-                isPlayerActive = isPlayerActive,
-                isLifecycleStarted = isLifecycleStarted,
-                hasVideoError = hasVideoError
-            )
+            val canPlayBackdropVideo = !isPreviewMode &&
+                isCurrentTrack &&
+                shouldActivateBackdropVideo(
+                    animatedBackdropSetting = animatedBackdropEnabled,
+                    animatedArtworkEnabled = animatedArtworkEnabled,
+                    isLowPowerDisabled = isLowPowerDisabled,
+                    streamUrl = backdropStreamUrl,
+                    hasUnmeteredOrMobileAllowed = allowMobileData || isOnUnmeteredNetwork,
+                    isPlayerActive = isPlayerActive,
+                    isLifecycleStarted = isLifecycleStarted,
+                    hasVideoError = hasVideoError
+                )
+
+            LaunchedEffect(canPlayBackdropVideo) {
+                if (!canPlayBackdropVideo) {
+                    capturedVideoFrame = null
+                }
+            }
 
             Box(modifier = Modifier.fillMaxSize()) {
-                // Static blurred artwork fallback/base (Requirement 2a)
+                // Static artwork layer (with adjustable blur, or 0% sharp without RenderEffect)
                 StaticBlurredArtworkLayer(
                     artworkUrl = key.artworkUrl,
+                    blurPercent = clampedBlurPercent,
+                    isPreviewMode = isPreviewMode,
+                    previewHasAnimatedCover = previewHasAnimatedCover,
+                    accentPreviewTint = coverGradient.activeStarTint,
                     modifier = Modifier.fillMaxSize()
                 )
 
-                // Low-res muted video backdrop when allowed & active (Requirement 2b & 5)
+                // Low-res 4fps captured bitmap behind the 60fps TextureView for LayerBackdrop glass refraction
+                val frameBmp = capturedVideoFrame
+                if (canPlayBackdropVideo && frameBmp != null) {
+                    CapturedVideoFrameLayer(
+                        frameBitmap = frameBmp,
+                        blurPercent = clampedBlurPercent,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+
+                // 60fps muted looping video backdrop when allowed & active
                 if (canPlayBackdropVideo && !backdropStreamUrl.isNullOrBlank()) {
                     AnimatedBlurredVideoBackdropLayer(
                         streamUrl = backdropStreamUrl,
+                        blurPercent = clampedBlurPercent,
                         isPlaying = isPlaying && !reducedMotion,
+                        shouldCopyFrames = isPlaying && !reducedMotion && playerBackdrop != null,
+                        onCapturedFrame = { bmp -> capturedVideoFrame = bmp },
+                        onCaptureFailed = { capturedVideoFrame = null },
                         onError = { hasVideoError = true },
                         modifier = Modifier.fillMaxSize()
                     )
@@ -374,16 +495,18 @@ fun TurntableBackdropView(
             }
         }
 
-        // 45% darkening scrim + vertical gradient using NowPlayingPalette (CoverGradientSpec)
+        // Light 25% black darkening + top & bottom readability gradients
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.45f))
+                .background(Color.Black.copy(alpha = 0.25f))
                 .background(
                     Brush.verticalGradient(
-                        0.0f to coverGradient.topColor.copy(alpha = 0.42f),
-                        0.48f to coverGradient.midColor.copy(alpha = 0.56f),
-                        1.0f to coverGradient.bottomColor.copy(alpha = 0.88f)
+                        0.0f to Color.Black.copy(alpha = 0.44f),
+                        0.24f to Color.Transparent,
+                        0.55f to Color.Transparent,
+                        0.78f to coverGradient.bottomColor.copy(alpha = 0.46f),
+                        1.0f to coverGradient.bottomColor.copy(alpha = 0.86f)
                     )
                 )
         )
@@ -398,16 +521,64 @@ fun TurntableBackdropView(
 @Composable
 private fun StaticBlurredArtworkLayer(
     artworkUrl: String,
+    blurPercent: Int,
+    isPreviewMode: Boolean = false,
+    previewHasAnimatedCover: Boolean = false,
+    accentPreviewTint: Color = Color.Transparent,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
     val highResUrl = remember(artworkUrl) { upgradeArtworkUrl(artworkUrl) }
+    val blurDp = turntableBackdropBlurDp(blurPercent)
+    val blurPx = with(density) { blurDp.dp.toPx() }
+    val scaleFactor = if (blurPercent > 0) 1.0f + (blurPercent / 100f) * 0.14f else 1.0f
+
+    if (isPreviewMode) {
+        val previewEffect = remember(blurPercent, blurPx) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                createTurntableBlurRenderEffect(blurPercent, blurPx)?.asComposeRenderEffect()
+            } else null
+        }
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = scaleFactor
+                    scaleY = scaleFactor
+                    renderEffect = previewEffect
+                }
+        ) {
+            Image(
+                painter = painterResource(R.drawable.img_album_fallback),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            if (previewHasAnimatedCover) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    accentPreviewTint.copy(alpha = 0.36f),
+                                    Color.Transparent,
+                                    accentPreviewTint.copy(alpha = 0.24f)
+                                )
+                            )
+                        )
+                )
+            }
+        }
+        return
+    }
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        val blurPx = with(density) { 50.dp.toPx() }
-        val blurEffect = remember(blurPx) {
-            RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.MIRROR).asComposeRenderEffect()
+        val blurEffect = remember(blurPercent, blurPx) {
+            createTurntableBlurRenderEffect(blurPercent, blurPx).also {
+                TurntableBackdropBlurDebugRegistry.lastStaticRenderEffect = it
+            }?.asComposeRenderEffect()
         }
         val imageRequest = remember(highResUrl, context) {
             if (highResUrl.isBlank()) null
@@ -428,72 +599,134 @@ private fun StaticBlurredArtworkLayer(
             modifier = modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    scaleX = 1.14f
-                    scaleY = 1.14f
+                    scaleX = scaleFactor
+                    scaleY = scaleFactor
                     renderEffect = blurEffect
                 }
         )
     } else {
-        // Pre-Android 12: downsample to 48px once per song and upscale with bilinear filtering
-        var upscaledBitmap by remember(highResUrl) { mutableStateOf<ImageBitmap?>(null) }
-
-        LaunchedEffect(highResUrl, context) {
-            if (highResUrl.isBlank()) {
-                upscaledBitmap = null
-                return@LaunchedEffect
+        if (blurPercent <= 0) {
+            val imageRequest = remember(highResUrl, context) {
+                if (highResUrl.isBlank()) null
+                else ImageRequest.Builder(context)
+                    .data(highResUrl)
+                    .size(512, 512)
+                    .crossfade(false)
+                    .allowHardware(true)
+                    .build()
             }
-            upscaledBitmap = withContext(Dispatchers.IO) {
-                runCatching {
-                    val req = ImageRequest.Builder(context)
-                        .data(highResUrl)
-                        .size(48, 48)
-                        .allowHardware(false)
-                        .build()
-                    val result = context.imageLoader.execute(req) as? SuccessResult
-                    val smallBmp = (result?.drawable as? BitmapDrawable)?.bitmap ?: return@runCatching null
-                    val upscaled = Bitmap.createScaledBitmap(smallBmp, 384, 384, true)
-                    upscaled.asImageBitmap()
-                }.getOrNull()
-            }
-        }
-
-        val bmp = upscaledBitmap
-        if (bmp != null) {
-            Image(
-                bitmap = bmp,
+            AsyncImage(
+                model = imageRequest,
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        scaleX = 1.08f
-                        scaleY = 1.08f
-                    }
-            )
-        } else {
-            Image(
-                painter = painterResource(R.drawable.img_album_fallback),
-                contentDescription = null,
+                placeholder = painterResource(R.drawable.img_album_fallback),
+                error = painterResource(R.drawable.img_album_fallback),
+                fallback = painterResource(R.drawable.img_album_fallback),
                 contentScale = ContentScale.Crop,
                 modifier = modifier.fillMaxSize()
             )
+        } else {
+            // Pre-Android 12: downsample proportionally based on blurPercent and upscale with bilinear filtering
+            val samplePx = (160 - (blurPercent / 100f) * 124f).roundToInt().coerceIn(36, 160)
+            var upscaledBitmap by remember(highResUrl, samplePx) { mutableStateOf<ImageBitmap?>(null) }
+
+            LaunchedEffect(highResUrl, samplePx, context) {
+                if (highResUrl.isBlank()) {
+                    upscaledBitmap = null
+                    return@LaunchedEffect
+                }
+                upscaledBitmap = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val req = ImageRequest.Builder(context)
+                            .data(highResUrl)
+                            .size(samplePx, samplePx)
+                            .allowHardware(false)
+                            .build()
+                        val result = context.imageLoader.execute(req) as? SuccessResult
+                        val smallBmp = (result?.drawable as? BitmapDrawable)?.bitmap ?: return@runCatching null
+                        val upscaled = Bitmap.createScaledBitmap(smallBmp, 384, 384, true)
+                        upscaled.asImageBitmap()
+                    }.getOrNull()
+                }
+            }
+
+            val bmp = upscaledBitmap
+            if (bmp != null) {
+                Image(
+                    bitmap = bmp,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = 1.06f
+                            scaleY = 1.06f
+                        }
+                )
+            } else {
+                Image(
+                    painter = painterResource(R.drawable.img_album_fallback),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = modifier.fillMaxSize()
+                )
+            }
         }
     }
 }
 
 @Composable
+private fun CapturedVideoFrameLayer(
+    frameBitmap: ImageBitmap,
+    blurPercent: Int,
+    modifier: Modifier = Modifier
+) {
+    val density = LocalDensity.current
+    val blurDp = turntableBackdropBlurDp(blurPercent)
+    val blurPx = with(density) { blurDp.dp.toPx() }
+    val scaleFactor = if (blurPercent > 0) 1.0f + (blurPercent / 100f) * 0.14f else 1.0f
+    val blurEffect = remember(blurPercent, blurPx) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            createTurntableBlurRenderEffect(blurPercent, blurPx)?.asComposeRenderEffect()
+        } else null
+    }
+    Image(
+        bitmap = frameBitmap,
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                scaleX = scaleFactor
+                scaleY = scaleFactor
+                renderEffect = blurEffect
+            }
+            .testTag("turntable_captured_backdrop_frame")
+    )
+}
+
+@Composable
 private fun AnimatedBlurredVideoBackdropLayer(
     streamUrl: String,
+    blurPercent: Int,
     isPlaying: Boolean,
+    shouldCopyFrames: Boolean,
+    onCapturedFrame: (ImageBitmap) -> Unit,
+    onCaptureFailed: () -> Unit,
     onError: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
     val latestOnError by rememberUpdatedState(onError)
-    val blurPx = with(density) { 50.dp.toPx() }
+    val latestOnCapturedFrame by rememberUpdatedState(onCapturedFrame)
+    val latestOnCaptureFailed by rememberUpdatedState(onCaptureFailed)
+    val blurDp = turntableBackdropBlurDp(blurPercent)
+    val blurPx = with(density) { blurDp.dp.toPx() }
+    val (maxW, maxH) = turntableBackdropMaxVideoSize(blurPercent)
+    val scaleFactor = if (blurPercent > 0) 1.0f + (blurPercent / 100f) * 0.14f else 1.0f
 
     var isReady by remember(streamUrl) { mutableStateOf(false) }
+    var textureViewRef by remember(streamUrl) { mutableStateOf<TextureView?>(null) }
     val videoAlpha by animateFloatAsState(
         targetValue = if (isReady) 1f else 0f,
         animationSpec = tween(durationMillis = 420),
@@ -501,7 +734,17 @@ private fun AnimatedBlurredVideoBackdropLayer(
     )
 
     val playerHandle = remember(context, streamUrl) {
-        TurntableBackdropPlayerProvider.create(context, streamUrl)
+        TurntableBackdropPlayerProvider.create(
+            context = context,
+            streamUrl = streamUrl,
+            maxWidth = maxW,
+            maxHeight = maxH
+        )
+    }
+
+    LaunchedEffect(playerHandle, maxW, maxH) {
+        TurntableBackdropPlayerProvider.lastRequestedMaxVideoSize = maxW to maxH
+        playerHandle.updateMaxVideoSize(maxW, maxH)
     }
 
     DisposableEffect(playerHandle) {
@@ -518,6 +761,27 @@ private fun AnimatedBlurredVideoBackdropLayer(
         playerHandle.setPlaying(isPlaying)
     }
 
+    // 4 fps (250 ms) 180x320 off-main-thread TextureView frame copy for LayerBackdrop Liquid Glass
+    LaunchedEffect(textureViewRef, isReady, shouldCopyFrames) {
+        val tv = textureViewRef ?: return@LaunchedEffect
+        if (!isReady || !shouldCopyFrames) return@LaunchedEffect
+        while (isActive) {
+            val captured = withContext(Dispatchers.Default) {
+                TurntableBackdropFrameCopier.capture(
+                    textureView = tv,
+                    width = TURNTABLE_FRAME_COPY_WIDTH,
+                    height = TURNTABLE_FRAME_COPY_HEIGHT
+                )?.asImageBitmap()
+            }
+            if (captured != null) {
+                latestOnCapturedFrame(captured)
+            } else {
+                latestOnCaptureFailed()
+            }
+            delay(TURNTABLE_FRAME_COPY_INTERVAL_MS)
+        }
+    }
+
     AndroidView(
         factory = { ctx ->
             val tv = TextureView(ctx).apply {
@@ -525,17 +789,17 @@ private fun AnimatedBlurredVideoBackdropLayer(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT
                 )
-                scaleX = 1.14f
-                scaleY = 1.14f
+                scaleX = scaleFactor
+                scaleY = scaleFactor
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    setRenderEffect(
-                        RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.MIRROR)
-                    )
+                    val effect = createTurntableBlurRenderEffect(blurPercent, blurPx)
+                    TurntableBackdropBlurDebugRegistry.lastVideoRenderEffect = effect
+                    setRenderEffect(effect)
                 } else {
-                    // Low-res pre-Android 12 visual softening without per-frame CPU bitmap work
-                    alpha = 0.65f
+                    alpha = if (blurPercent > 0) 0.72f else 1.0f
                 }
             }
+            textureViewRef = tv
             FrameLayout(ctx).apply {
                 layoutParams = ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -549,10 +813,15 @@ private fun AnimatedBlurredVideoBackdropLayer(
         update = { container ->
             val tv = container.getChildAt(0) as? TextureView
             if (tv != null) {
+                textureViewRef = tv
+                tv.scaleX = scaleFactor
+                tv.scaleY = scaleFactor
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    tv.setRenderEffect(
-                        RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.MIRROR)
-                    )
+                    val effect = createTurntableBlurRenderEffect(blurPercent, blurPx)
+                    TurntableBackdropBlurDebugRegistry.lastVideoRenderEffect = effect
+                    tv.setRenderEffect(effect)
+                } else {
+                    tv.alpha = if (blurPercent > 0) 0.72f else 1.0f
                 }
                 playerHandle.attachTextureView(tv)
             }
@@ -562,6 +831,7 @@ private fun AnimatedBlurredVideoBackdropLayer(
             if (tv != null) {
                 playerHandle.detachTextureView(tv)
             }
+            textureViewRef = null
         },
         modifier = modifier
             .fillMaxSize()
@@ -599,4 +869,67 @@ private fun isBackdropUnmeteredCaps(caps: NetworkCapabilities): Boolean {
     return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) ||
         caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
         caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+}
+
+@Preview(showBackground = true, widthDp = 390, heightDp = 640)
+@Composable
+private fun TurntableBackdropBlur0Preview() {
+    SonoraTheme {
+        val gradient = remember { computeDynamicCanvasColors(0xFF3E6C9C.toInt()) }
+        TurntableBackdropView(
+            track = Track(videoId = "b0", title = "Style", artist = "Taylor Swift"),
+            canvasArtwork = null,
+            coverGradient = gradient,
+            animatedArtworkEnabled = false,
+            allowMobileData = true,
+            animatedBackdropEnabled = false,
+            blurPercent = 0,
+            isPlaying = true,
+            isPlayerActive = true,
+            reducedMotion = true,
+            isPreviewMode = true
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 390, heightDp = 640)
+@Composable
+private fun TurntableBackdropBlur20Preview() {
+    SonoraTheme {
+        val gradient = remember { computeDynamicCanvasColors(0xFF3E6C9C.toInt()) }
+        TurntableBackdropView(
+            track = Track(videoId = "b20", title = "Style", artist = "Taylor Swift"),
+            canvasArtwork = null,
+            coverGradient = gradient,
+            animatedArtworkEnabled = false,
+            allowMobileData = true,
+            animatedBackdropEnabled = false,
+            blurPercent = 20,
+            isPlaying = true,
+            isPlayerActive = true,
+            reducedMotion = true,
+            isPreviewMode = true
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 390, heightDp = 640)
+@Composable
+private fun TurntableBackdropBlur100Preview() {
+    SonoraTheme {
+        val gradient = remember { computeDynamicCanvasColors(0xFF3E6C9C.toInt()) }
+        TurntableBackdropView(
+            track = Track(videoId = "b100", title = "Style", artist = "Taylor Swift"),
+            canvasArtwork = null,
+            coverGradient = gradient,
+            animatedArtworkEnabled = false,
+            allowMobileData = true,
+            animatedBackdropEnabled = false,
+            blurPercent = 100,
+            isPlaying = true,
+            isPlayerActive = true,
+            reducedMotion = true,
+            isPreviewMode = true
+        )
+    }
 }

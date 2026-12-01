@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -8,7 +9,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +37,7 @@ import androidx.compose.material.icons.automirrored.rounded.RotateRight
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Folder
@@ -50,12 +54,15 @@ import androidx.compose.material.icons.rounded.SpatialAudio
 import androidx.compose.material.icons.rounded.SurroundSound
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Waves
+import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -69,23 +76,32 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.BuildConfig
+import com.example.R
 import com.example.ui.components.GlassCard
 import com.example.ui.components.sonoraLiquidGlassSurface
 import com.example.ui.player.PlayerStylePreference
 import com.example.ui.player.TurntablePreferencesStore
+import com.example.ui.player.createTurntableBlurRenderEffect
+import com.example.ui.player.turntableBackdropBlurDp
 import com.example.ui.theme.LocalSonoraAccent
 import com.example.ui.theme.LocalSonoraPalette
 import com.example.ui.theme.SonoraSuccess
@@ -95,6 +111,7 @@ import com.example.ui.theme.SonoraTextTertiary
 import com.example.ui.viewmodel.SonoraViewModel
 import com.example.ui.viewmodel.UpdateCheckUiState
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 private enum class SettingsPage(val title: String, val subtitle: String) {
     ROOT("Ajustes", "Cuenta, audio, apariencia y biblioteca"),
@@ -242,8 +259,8 @@ fun SettingsScreen(
             ),
             SettingsSearchEntry(
                 title = "Estilo del reproductor (Tocadiscos)",
-                subtitle = "Vinilo giratorio, fondo animado, brazo y barra en onda",
-                keywords = "estilo reproductor tocadiscos pantalla completa vinilo brazo disco girar fondo animado onda",
+                subtitle = "Desenfoque del fondo, cristal líquido, disco, brazo y fondo animado",
+                keywords = "estilo reproductor tocadiscos pantalla completa disco brazo girar fondo animado desenfoque cristal liquido onda",
                 icon = Icons.Rounded.Album,
                 tileColor = Color(0xFFFF375F),
                 targetPage = SettingsPage.APPEARANCE,
@@ -865,6 +882,7 @@ fun SettingsScreen(
 @Composable
 internal fun TurntablePlayerSettingsCard(accent: Color) {
     val context = LocalContext.current
+    val density = LocalDensity.current
     val turntableSettings by TurntablePreferencesStore.observe(context).collectAsStateWithLifecycle()
 
     Spacer(Modifier.height(18.dp))
@@ -892,11 +910,172 @@ internal fun TurntablePlayerSettingsCard(accent: Color) {
 
             if (turntableSettings.playerStyle == PlayerStylePreference.TURNTABLE) {
                 SettingsHairlineDivider()
+
+                // Live adjustable blur slider (0..100%, default 20%; blur = value * 0.4 dp)
+                val blurPercent = turntableSettings.backdropBlurPercent
+                val blurDp = turntableBackdropBlurDp(blurPercent)
+                val blurPx = with(density) { blurDp.dp.toPx() }
+                val blurEffect = remember(blurPercent, blurPx) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        createTurntableBlurRenderEffect(blurPercent, blurPx)?.asComposeRenderEffect()
+                    } else null
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFF5E5CE6)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.BlurOn,
+                                contentDescription = "Desenfoque del fondo",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Desenfoque del fondo",
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                                color = SonoraTextPrimary
+                            )
+                            Text(
+                                text = if (blurPercent == 0) {
+                                    "0% · Imagen nítida sin desenfoque"
+                                } else {
+                                    "$blurPercent% · ${"%.1f".format(blurDp)} dp"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = SonoraTextSecondary
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+
+                    // Live backdrop blur preview
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(104.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFF0E1320))
+                            .border(0.5.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(16.dp))
+                            .testTag("turntable_blur_live_preview"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    val scale = if (blurPercent > 0) 1.0f + (blurPercent / 100f) * 0.14f else 1.0f
+                                    scaleX = scale
+                                    scaleY = scale
+                                    renderEffect = blurEffect
+                                }
+                        ) {
+                            Image(
+                                painter = painterResource(R.drawable.img_album_fallback),
+                                contentDescription = "Vista previa de desenfoque del fondo",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        Brush.linearGradient(
+                                            listOf(
+                                                accent.copy(alpha = 0.35f),
+                                                Color.Transparent,
+                                                Color(0xFF5E5CE6).copy(alpha = 0.30f)
+                                            )
+                                        )
+                                    )
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = 0.25f))
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(54.dp)
+                                    .clip(CircleShape)
+                                    .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Image(
+                                    painter = painterResource(R.drawable.img_album_fallback),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF0A0A0E))
+                                        .border(0.75.dp, Color.White.copy(alpha = 0.45f), CircleShape)
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = "Vista previa en vivo",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = Color.White
+                                )
+                                Text(
+                                    text = if (blurPercent == 0) "Fondo nítido (0%)" else "Desenfoque $blurPercent%",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                    color = Color.White.copy(alpha = 0.78f)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(6.dp))
+
+                    Slider(
+                        value = blurPercent.toFloat(),
+                        onValueChange = { value ->
+                            TurntablePreferencesStore.setBackdropBlurPercent(context, value.roundToInt())
+                        },
+                        valueRange = 0f..100f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = accent,
+                            activeTrackColor = accent,
+                            inactiveTrackColor = Color.White.copy(alpha = 0.22f)
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("slider_turntable_backdrop_blur")
+                    )
+                }
+
+                SettingsHairlineDivider(58.dp)
                 SettingsSwitchRow(
                     icon = Icons.Rounded.MotionPhotosAuto,
                     tileColor = Color(0xFFFF375F),
                     title = "Fondo animado",
-                    subtitle = "Usa una versión suavizada y desenfocada de la portada animada como fondo",
+                    subtitle = "Usa una versión suavizada de la portada animada como fondo",
                     checked = turntableSettings.animatedBackdropEnabled,
                     tag = "switch_turntable_animated_backdrop",
                     onCheckedChange = { TurntablePreferencesStore.setAnimatedBackdropEnabled(context, it) }
@@ -905,8 +1084,8 @@ internal fun TurntablePlayerSettingsCard(accent: Color) {
                 SettingsSwitchRow(
                     icon = Icons.AutoMirrored.Rounded.RotateRight,
                     tileColor = Color(0xFFAF52DE),
-                    title = "Girar el disco al reproducir",
-                    subtitle = "El vinilo gira suavemente y frena al pausar mientras la portada queda fija",
+                    title = "Girar el disco",
+                    subtitle = "El brillo y los surcos giran suavemente al reproducir mientras la portada queda fija",
                     checked = turntableSettings.spinVinylOnPlay,
                     tag = "switch_turntable_spin_vinyl",
                     onCheckedChange = { TurntablePreferencesStore.setSpinVinylOnPlay(context, it) }
@@ -920,6 +1099,16 @@ internal fun TurntablePlayerSettingsCard(accent: Color) {
                     checked = turntableSettings.showTonearm,
                     tag = "switch_turntable_show_tonearm",
                     onCheckedChange = { TurntablePreferencesStore.setShowTonearm(context, it) }
+                )
+                SettingsHairlineDivider(58.dp)
+                SettingsSwitchRow(
+                    icon = Icons.Rounded.WaterDrop,
+                    tileColor = Color(0xFF32ADE6),
+                    title = "Cristal líquido en el reproductor",
+                    subtitle = "Controles traslúcidos que refractan el fondo del reproductor",
+                    checked = turntableSettings.liquidGlassInPlayerEnabled,
+                    tag = "switch_turntable_liquid_glass",
+                    onCheckedChange = { TurntablePreferencesStore.setLiquidGlassInPlayerEnabled(context, it) }
                 )
                 SettingsHairlineDivider(58.dp)
                 SettingsSwitchRow(

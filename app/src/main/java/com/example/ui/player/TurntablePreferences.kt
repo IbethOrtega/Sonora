@@ -20,8 +20,16 @@ data class TurntableSettingsState(
     val animatedBackdropEnabled: Boolean = true,
     val spinVinylOnPlay: Boolean = true,
     val showTonearm: Boolean = true,
-    val wavyProgressBarEnabled: Boolean = false
+    val wavyProgressBarEnabled: Boolean = false,
+    val backdropBlurPercent: Int = 20,
+    val liquidGlassInPlayerEnabled: Boolean = true
 )
+
+internal fun turntableBackdropBlurDp(blurPercent: Int): Float =
+    (blurPercent.coerceIn(0, 100) * 0.4f)
+
+internal fun turntableBackdropMaxVideoSize(blurPercent: Int): Pair<Int, Int> =
+    if (blurPercent.coerceIn(0, 100) <= 30) 720 to 1280 else 360 to 640
 
 object TurntablePreferencesStore {
     private const val PREFS_NAME = "sonora_turntable_prefs"
@@ -30,6 +38,8 @@ object TurntablePreferencesStore {
     private const val KEY_SPIN_VINYL = "spin_vinyl_on_play"
     private const val KEY_SHOW_TONEARM = "show_tonearm"
     private const val KEY_WAVY_PROGRESS = "wavy_progress_bar"
+    private const val KEY_BACKDROP_BLUR_PERCENT = "backdrop_blur_percent"
+    private const val KEY_LIQUID_GLASS_IN_PLAYER = "liquid_glass_in_player"
 
     @Volatile
     private var loadedFromPrefs = false
@@ -58,7 +68,9 @@ object TurntablePreferencesStore {
                 animatedBackdropEnabled = prefs.getBoolean(KEY_ANIMATED_BACKDROP, true),
                 spinVinylOnPlay = prefs.getBoolean(KEY_SPIN_VINYL, true),
                 showTonearm = prefs.getBoolean(KEY_SHOW_TONEARM, true),
-                wavyProgressBarEnabled = prefs.getBoolean(KEY_WAVY_PROGRESS, false)
+                wavyProgressBarEnabled = prefs.getBoolean(KEY_WAVY_PROGRESS, false),
+                backdropBlurPercent = prefs.getInt(KEY_BACKDROP_BLUR_PERCENT, 20).coerceIn(0, 100),
+                liquidGlassInPlayerEnabled = prefs.getBoolean(KEY_LIQUID_GLASS_IN_PLAYER, true)
             )
             loadedFromPrefs = true
         }
@@ -84,6 +96,15 @@ object TurntablePreferencesStore {
         update(context) { it.copy(wavyProgressBarEnabled = enabled) }
     }
 
+    fun setBackdropBlurPercent(context: Context, percent: Int) {
+        val clamped = percent.coerceIn(0, 100)
+        update(context) { it.copy(backdropBlurPercent = clamped) }
+    }
+
+    fun setLiquidGlassInPlayerEnabled(context: Context, enabled: Boolean) {
+        update(context) { it.copy(liquidGlassInPlayerEnabled = enabled) }
+    }
+
     private inline fun update(
         context: Context,
         transform: (TurntableSettingsState) -> TurntableSettingsState
@@ -99,6 +120,8 @@ object TurntablePreferencesStore {
             .putBoolean(KEY_SPIN_VINYL, next.spinVinylOnPlay)
             .putBoolean(KEY_SHOW_TONEARM, next.showTonearm)
             .putBoolean(KEY_WAVY_PROGRESS, next.wavyProgressBarEnabled)
+            .putInt(KEY_BACKDROP_BLUR_PERCENT, next.backdropBlurPercent)
+            .putBoolean(KEY_LIQUID_GLASS_IN_PLAYER, next.liquidGlassInPlayerEnabled)
             .apply()
     }
 
