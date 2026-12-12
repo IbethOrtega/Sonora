@@ -62,8 +62,7 @@ import com.example.ui.components.GlassCard
 import com.example.ui.components.TrackRowItem
 import com.example.ui.components.sonoraLiquidGlassSurface
 import com.example.ui.theme.LocalSonoraAccent
-import com.example.ui.theme.SonoraTextPrimary
-import com.example.ui.theme.SonoraTextSecondary
+import com.example.ui.theme.LocalSonoraPalette
 import com.example.ui.viewmodel.SonoraViewModel
 
 @Composable
@@ -76,6 +75,7 @@ fun HistoryScreen(
     onTrackMore: (Track) -> Unit
 ) {
     val accent = LocalSonoraAccent.current
+    val palette = LocalSonoraPalette.current
     val dayGroups by viewModel.listeningHistory.collectAsState()
     val hasMoreYtHistory by viewModel.hasMoreYouTubeHistory.collectAsState()
     val isLoadingMore by viewModel.isLoadingMoreHistory.collectAsState()
@@ -160,7 +160,7 @@ fun HistoryScreen(
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Volver",
-                    tint = SonoraTextPrimary
+                    tint = palette.textPrimary
                 )
             }
             Spacer(Modifier.width(12.dp))
@@ -168,14 +168,14 @@ fun HistoryScreen(
                 Text(
                     text = stringResource(R.string.history_title),
                     style = MaterialTheme.typography.titleLarge,
-                    color = SonoraTextPrimary,
+                    color = palette.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = "${flattenedTracks.size} reproducciones registradas",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = SonoraTextSecondary
+                    color = palette.textSecondary
                 )
             }
             if (dayGroups.isNotEmpty()) {
@@ -188,7 +188,7 @@ fun HistoryScreen(
                     Icon(
                         imageVector = Icons.Rounded.DeleteOutline,
                         contentDescription = stringResource(R.string.history_clear),
-                        tint = SonoraTextSecondary
+                        tint = palette.textSecondary
                     )
                 }
             }
@@ -208,23 +208,23 @@ fun HistoryScreen(
                     placeholder = { Text("Buscar en tu historial") },
                     singleLine = true,
                     leadingIcon = {
-                        Icon(Icons.Rounded.Search, contentDescription = null, tint = SonoraTextSecondary)
+                        Icon(Icons.Rounded.Search, contentDescription = null, tint = palette.textSecondary)
                     },
                     trailingIcon = {
                         if (searchQuery.isNotEmpty()) {
                             IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Limpiar búsqueda", tint = SonoraTextSecondary)
+                                Icon(Icons.Rounded.Close, contentDescription = "Limpiar búsqueda", tint = palette.textSecondary)
                             }
                         }
                     },
                     shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = accent,
-                        unfocusedBorderColor = Color.White.copy(alpha = 0.16f),
-                        focusedTextColor = SonoraTextPrimary,
-                        unfocusedTextColor = SonoraTextPrimary,
-                        focusedPlaceholderColor = SonoraTextSecondary,
-                        unfocusedPlaceholderColor = SonoraTextSecondary
+                        unfocusedBorderColor = palette.hairline,
+                        focusedTextColor = palette.textPrimary,
+                        unfocusedTextColor = palette.textPrimary,
+                        focusedPlaceholderColor = palette.textSecondary,
+                        unfocusedPlaceholderColor = palette.textSecondary
                     ),
                     modifier = Modifier
                         .weight(1f)
@@ -234,7 +234,10 @@ fun HistoryScreen(
                 if (flattenedTracks.isNotEmpty()) {
                     Button(
                         onClick = { onPlayQueue(flattenedTracks, 0) },
-                        colors = ButtonDefaults.buttonColors(containerColor = accent),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.buttonAccent,
+                            contentColor = palette.onAccent
+                        ),
                         shape = RoundedCornerShape(16.dp),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
                         modifier = Modifier
@@ -275,7 +278,7 @@ fun HistoryScreen(
                         Text(
                             text = stringResource(R.string.history_empty),
                             style = MaterialTheme.typography.bodyLarge,
-                            color = SonoraTextSecondary,
+                            color = palette.textSecondary,
                             textAlign = TextAlign.Center
                         )
                     }
@@ -291,7 +294,7 @@ fun HistoryScreen(
                 Text(
                     text = "Sin resultados para \"$searchQuery\"",
                     style = MaterialTheme.typography.bodyLarge,
-                    color = SonoraTextSecondary,
+                    color = palette.textSecondary,
                     textAlign = TextAlign.Center
                 )
             }
@@ -349,7 +352,7 @@ fun HistoryScreen(
                                 Text(
                                     text = "Cargando más historial...",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = SonoraTextSecondary
+                                    color = palette.textSecondary
                                 )
                             } else {
                                 OutlinedButton(
@@ -357,7 +360,7 @@ fun HistoryScreen(
                                     shape = RoundedCornerShape(50),
                                     modifier = Modifier.testTag("history_load_more_button")
                                 ) {
-                                    Text("Cargar más historial", color = SonoraTextPrimary)
+                                    Text("Cargar más historial", color = palette.textPrimary)
                                 }
                             }
                         }
@@ -370,9 +373,9 @@ fun HistoryScreen(
     if (showClearConfirm) {
         AlertDialog(
             onDismissRequest = { showClearConfirm = false },
-            containerColor = Color(0xFF151520),
-            titleContentColor = SonoraTextPrimary,
-            textContentColor = SonoraTextSecondary,
+            containerColor = palette.elevated,
+            titleContentColor = palette.textPrimary,
+            textContentColor = palette.textSecondary,
             title = { Text("Limpiar historial") },
             text = { Text("Se borrarán todas las sesiones registradas de escucha y las estadísticas de Replay.") },
             confirmButton = {
@@ -387,7 +390,7 @@ fun HistoryScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showClearConfirm = false }) {
-                    Text("Cancelar", color = SonoraTextSecondary)
+                    Text("Cancelar", color = palette.textSecondary)
                 }
             }
         )

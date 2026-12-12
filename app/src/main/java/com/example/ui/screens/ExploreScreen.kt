@@ -43,8 +43,7 @@ import com.example.ui.components.ErrorStateGlass
 import com.example.ui.components.GlassCard
 import com.example.ui.components.TrackRowItem
 import com.example.ui.theme.LocalSonoraAccent
-import com.example.ui.theme.SonoraTextPrimary
-import com.example.ui.theme.SonoraTextSecondary
+import com.example.ui.theme.LocalSonoraPalette
 import com.example.ui.viewmodel.ExploreUiData
 import com.example.ui.viewmodel.UiState
 
@@ -60,6 +59,7 @@ fun ExploreScreen(
     onOpenMood: (MoodCategory) -> Unit,
     onTrackMore: (Track) -> Unit
 ) {
+    val palette = LocalSonoraPalette.current
     val listState = rememberLazyListState()
     LaunchedEffect(scrollToTopTrigger) {
         if (scrollToTopTrigger > 0) {
@@ -80,12 +80,12 @@ fun ExploreScreen(
                 Text(
                     text = "Explorar",
                     style = MaterialTheme.typography.displayLarge,
-                    color = SonoraTextPrimary
+                    color = palette.textPrimary
                 )
                 Text(
                     text = "Éxitos globales, novedades y estados de ánimo",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = SonoraTextSecondary
+                    color = palette.textSecondary
                 )
             }
             Spacer(Modifier.height(18.dp))
@@ -119,7 +119,7 @@ fun ExploreScreen(
                         Text(
                             text = "Géneros y momentos",
                             style = MaterialTheme.typography.headlineMedium,
-                            color = SonoraTextPrimary,
+                            color = palette.textPrimary,
                             modifier = Modifier.padding(horizontal = 20.dp)
                         )
                         Spacer(Modifier.height(12.dp))
@@ -153,7 +153,7 @@ fun ExploreScreen(
                         Text(
                             text = shelf.title,
                             style = MaterialTheme.typography.headlineMedium,
-                            color = SonoraTextPrimary,
+                            color = palette.textPrimary,
                             modifier = Modifier.padding(horizontal = 20.dp)
                         )
                         Spacer(Modifier.height(10.dp))
@@ -203,13 +203,14 @@ fun MoodGlassPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val palette = com.example.ui.theme.LocalSonoraPalette.current
+    val palette = LocalSonoraPalette.current
     val accent = Color(mood.accentHex.toInt() or 0xFF000000.toInt())
     Row(
         modifier = modifier
             .height(58.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(palette.surface)
+            .border(0.5.dp, palette.hairline, RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp)
             .testTag("mood_pill_${mood.title}"),
@@ -226,7 +227,7 @@ fun MoodGlassPill(
         Text(
             text = mood.title,
             style = MaterialTheme.typography.titleMedium,
-            color = SonoraTextPrimary,
+            color = palette.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )

@@ -393,6 +393,43 @@ fun PendingLikeOpEntity.toYtLikedSongEntity(positionIndex: Int) = YtLikedSongEnt
     syncedAtMs = createdAtMs
 )
 
+data class StatsTotalSqlRow(
+    val totalPlays: Int,
+    val uniqueTracks: Int,
+    val totalMs: Long
+)
+
+data class TopTrackSqlRow(
+    val videoId: String,
+    val title: String,
+    val artist: String,
+    val artistId: String?,
+    val album: String?,
+    val albumId: String?,
+    val artworkUrl: String,
+    val durationText: String,
+    val durationMs: Long,
+    val playCount: Int,
+    val totalMs: Long
+)
+
+data class TopArtistSqlRow(
+    val artist: String,
+    val totalPlays: Int,
+    val totalMs: Long
+)
+
+data class HourlyBucketSqlRow(
+    val hourOfDay: Int,
+    val playCount: Int,
+    val totalMs: Long
+)
+
+data class DownloadStorageStatsSqlRow(
+    val count: Int,
+    val totalBytes: Long
+)
+
 @Dao
 interface LibraryDao {
     @Query("SELECT * FROM liked_songs ORDER BY likedAt DESC")
@@ -606,6 +643,98 @@ interface LibraryDao {
 
     @Query("DELETE FROM listening_history")
     suspend fun clearListeningHistory()
+
+    // --- Aggregated SQL Queries for Estadísticas (never loads full history into memory) ---
+    @Query("SELECT COUNT(*) FROM listening_history")
+    fun observeListeningHistoryCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM downloaded_tracks")
+    fun observeDownloadedTracksCount(): Flow<Int>
+
+    @Query(
+        """
+        SELECT COUNT(*) AS totalPlays,
+               COUNT(DISTINCT videoId) AS uniqueTracks,
+               COALESCE(SUM(CASE WHEN listenedMs > 0 THEN listenedMs WHEN durationMs > 0 THEN durationMs ELSE 210000 END), 0) AS totalMs
+        FROM listening_history
+        WHERE playedAtMs >= :sinceMs
+        """
+    )
+    suspend fun getStatsTotalsSince(sinceMs: Long): StatsTotalSqlRow
+
+    @Query(
+        """
+        SELECT videoId,
+               COALESCE(MAX(title), '') AS title,
+               COALESCE(MAX(artist), '') AS artist,
+               MAX(artistId) AS artistId,
+               MAX(album) AS album,
+               MAX(albumId) AS albumId,
+               COALESCE(MAX(artworkUrl), '') AS artworkUrl,
+               COALESCE(MAX(durationText), '') AS durationText,
+               COALESCE(MAX(durationMs), 0) AS durationMs,
+               COUNT(*) AS playCount,
+               COALESCE(SUM(CASE WHEN listenedMs > 0 THEN listenedMs WHEN durationMs > 0 THEN durationMs ELSE 210000 END), 0) AS totalMs
+        FROM listening_history
+        WHERE playedAtMs >= :sinceMs
+        GROUP BY videoId
+        ORDER BY playCount DESC, totalMs DESC
+        LIMIT :limit
+        """
+    )
+    suspend fun getTopTracksSince(sinceMs: Long, limit: Int = 25): List<TopTrackSqlRow>
+
+    @Query(
+        """
+        SELECT artist,
+               COUNT(*) AS totalPlays,
+               COALESCE(SUM(CASE WHEN listenedMs > 0 THEN listenedMs WHEN durationMs > 0 THEN durationMs ELSE 210000 END), 0) AS totalMs
+        FROM listening_history
+        WHERE playedAtMs >= :sinceMs AND TRIM(artist) != ''
+        GROUP BY artist
+        ORDER BY totalPlays DESC, totalMs DESC
+        LIMIT :limit
+        """
+    )
+    suspend fun getTopArtistsSince(sinceMs: Long, limit: Int = 20): List<TopArtistSqlRow>
+
+    @Query(
+        """
+        SELECT COALESCE(CAST(strftime('%H', playedAtMs / 1000, 'unixepoch', 'localtime') AS INTEGER), 0) AS hourOfDay,
+               COUNT(*) AS playCount,
+               COALESCE(SUM(CASE WHEN listenedMs > 0 THEN listenedMs WHEN durationMs > 0 THEN durationMs ELSE 210000 END), 0) AS totalMs
+        FROM listening_history
+        WHERE playedAtMs >= :sinceMs AND playedAtMs > 0
+        GROUP BY hourOfDay
+        ORDER BY hourOfDay ASC
+        """
+    )
+    suspend fun getHourlyBucketsSince(sinceMs: Long): List<HourlyBucketSqlRow>
+
+    @Query(
+        """
+        SELECT DISTINCT strftime('%Y-%m-%d', playedAtMs / 1000, 'unixepoch', 'localtime') AS dayKey
+        FROM listening_history
+        WHERE playedAtMs > 0
+        ORDER BY dayKey ASC
+        """
+    )
+    suspend fun getDistinctPlayDaysAsc(): List<String>
+
+    @Query(
+        """
+        SELECT COUNT(*) FROM (
+            SELECT videoId
+            FROM listening_history
+            GROUP BY videoId
+            HAVING MIN(playedAtMs) >= :monthStartMs
+        )
+        """
+    )
+    suspend fun getNewTracksDiscoveredSince(monthStartMs: Long): Int
+
+    @Query("SELECT COUNT(*) AS count, COALESCE(SUM(fileSizeBytes), 0) AS totalBytes FROM downloaded_tracks")
+    suspend fun getDownloadStorageStats(): DownloadStorageStatsSqlRow
 
     // --- Synced YouTube Music Liked Songs (Full Catalog) ---
     @Query("SELECT * FROM yt_liked_songs ORDER BY positionIndex ASC")

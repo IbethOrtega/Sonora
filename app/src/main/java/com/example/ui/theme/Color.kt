@@ -3,7 +3,10 @@ package com.example.ui.theme
 import android.graphics.Bitmap
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import com.example.model.CardSurfaceStyle
+import com.example.model.ThemeMode
 import kotlin.math.abs
+import kotlin.math.pow
 
 // Apple Music-inspired Tinted-Black Palette & Semantic Tokens
 val SonoraBackground = Color(0xFF0A0607)
@@ -41,7 +44,16 @@ data class SonoraTintedPalette(
     val hairline: Color = Color.White.copy(alpha = 0.10f),
     val textPrimary: Color = Color.White,
     val textSecondary: Color = Color.White.copy(alpha = 0.60f),
-    val isNearGray: Boolean = false
+    val textTertiary: Color = Color(0x73FFFFFF),
+    val accentOnSurface: Color = accent,
+    val onAccent: Color = Color.White,
+    val buttonAccent: Color = accent,
+    val controlFill: Color = Color.White.copy(alpha = 0.10f),
+    val scrimOverlay: Color = Color.Black.copy(alpha = 0.45f),
+    val isNearGray: Boolean = false,
+    val isDark: Boolean = true,
+    val isAmoled: Boolean = false,
+    val isTranslucentCards: Boolean = false
 )
 
 fun rgbToHsl(r: Float, g: Float, b: Float): FloatArray {
@@ -95,21 +107,267 @@ fun hslToColor(
     )
 }
 
-fun computeTintedBlackPalette(accent: Color): SonoraTintedPalette {
+fun compositeOver(fg: Color, bg: Color): Color {
+    val a = fg.alpha.coerceIn(0f, 1f)
+    if (a >= 0.999f) return fg.copy(alpha = 1f)
+    return Color(
+        red = (fg.red * a + bg.red * (1f - a)).coerceIn(0f, 1f),
+        green = (fg.green * a + bg.green * (1f - a)).coerceIn(0f, 1f),
+        blue = (fg.blue * a + bg.blue * (1f - a)).coerceIn(0f, 1f),
+        alpha = 1f
+    )
+}
+
+fun relativeLuminance(color: Color): Float {
+    fun linearize(channel: Float): Float {
+        val c = channel.coerceIn(0f, 1f)
+        return if (c <= 0.03928f) c / 12.92f else ((c + 0.055f) / 1.055f).pow(2.4f)
+    }
+    return 0.2126f * linearize(color.red) +
+        0.7152f * linearize(color.green) +
+        0.0722f * linearize(color.blue)
+}
+
+fun contrastRatio(foreground: Color, background: Color): Float {
+    val opaqueBg = if (background.alpha < 0.999f) compositeOver(background, Color.Black) else background
+    val opaqueFg = compositeOver(foreground, opaqueBg)
+    val l1 = relativeLuminance(opaqueFg)
+    val l2 = relativeLuminance(opaqueBg)
+    val bright = maxOf(l1, l2)
+    val dark = minOf(l1, l2)
+    return (bright + 0.05f) / (dark + 0.05f)
+}
+
+fun ensureWcagForeground(
+    preferred: Color,
+    background: Color,
+    minRatio: Float = 4.5f
+): Color {
+    val opaqueBg = if (background.alpha < 0.999f) compositeOver(background, Color.Black) else background
+    if (contrastRatio(preferred, opaqueBg) >= minRatio) return preferred
+
+    val bgLum = relativeLuminance(opaqueBg)
+    val moveLighter = bgLum <= 0.42f
+    val hsl = rgbToHsl(preferred.red, preferred.green, preferred.blue)
+    if (hsl[1] >= 0.12f) {
+        var l = hsl[2]
+        repeat(32) {
+            l = if (moveLighter) (l + 0.03f).coerceAtMost(0.96f) else (l - 0.03f).coerceAtLeast(0.12f)
+            val candidate = hslToColor(hsl[0], hsl[1].coerceAtMost(0.88f), l, alpha = 1f)
+            if (contrastRatio(candidate, opaqueBg) >= minRatio) {
+                return candidate
+            }
+        }
+    }
+
+    val lightFallback = Color.White
+    val darkFallback = Color(0xFF111216)
+    val lightRatio = contrastRatio(lightFallback, opaqueBg)
+    val darkRatio = contrastRatio(darkFallback, opaqueBg)
+    return if (lightRatio >= darkRatio) lightFallback else darkFallback
+}
+
+fun resolveButtonOnAccent(accent: Color): Pair<Color, Color> {
+    val opaqueAccent = accent.copy(alpha = 1f)
+    val whiteRatio = contrastRatio(Color.White, opaqueAccent)
+    val darkInk = Color(0xFF101114)
+    val darkRatio = contrastRatio(darkInk, opaqueAccent)
+    if (whiteRatio >= 4.5f || darkRatio >= 4.5f) {
+        val text = if (whiteRatio >= darkRatio) Color.White else darkInk
+        return opaqueAccent to text
+    }
+    val hsl = rgbToHsl(opaqueAccent.red, opaqueAccent.green, opaqueAccent.blue)
+    val useDarkInk = darkRatio >= whiteRatio
+    var l = hsl[2]
+    repeat(32) {
+        l = if (useDarkInk) (l + 0.025f).coerceAtMost(0.92f) else (l - 0.025f).coerceAtLeast(0.18f)
+        val candidateBg = hslToColor(hsl[0], hsl[1], l, alpha = 1f)
+        val targetFg = if (useDarkInk) darkInk else Color.White
+        if (contrastRatio(targetFg, candidateBg) >= 4.5f) {
+            return candidateBg to targetFg
+        }
+    }
+    return opaqueAccent to (if (darkRatio >= whiteRatio) darkInk else Color.White)
+}
+
+fun applyAccentBrightness(baseColor: Color, brightness: Float): Color {
+    val hsv = FloatArray(3)
+    val r = (baseColor.red * 255f).toInt().coerceIn(0, 255)
+    val g = (baseColor.green * 255f).toInt().coerceIn(0, 255)
+    val b = (baseColor.blue * 255f).toInt().coerceIn(0, 255)
+    android.graphics.Color.RGBToHSV(r, g, b, hsv)
+    val v = brightness.coerceIn(0.35f, 0.98f)
+    val argb = android.graphics.Color.HSVToColor(floatArrayOf(hsv[0], hsv[1].coerceAtLeast(0.55f), v))
+    return Color(argb)
+}
+
+fun computeSonoraPalette(
+    accent: Color,
+    themeMode: ThemeMode,
+    systemIsDark: Boolean,
+    cardSurfaceStyle: CardSurfaceStyle
+): SonoraTintedPalette {
+    val isDark = when (themeMode) {
+        ThemeMode.DARK, ThemeMode.AMOLED -> true
+        ThemeMode.LIGHT -> false
+        ThemeMode.AUTO -> systemIsDark
+    }
+    val isAmoled = themeMode == ThemeMode.AMOLED
     val hsl = rgbToHsl(accent.red, accent.green, accent.blue)
     val hue = hsl[0]
     val srcSat = hsl[1]
     val nearGray = srcSat < 0.08f
     val satFactor = if (nearGray) 0f else 1f
 
+    val background = when {
+        isAmoled -> Color.Black
+        isDark -> Color(0xFF0C0D11)
+        else -> Color(0xFFF5F6FA)
+    }
+
+    val surface: Color
+    val elevated: Color
+    val pressed: Color
+    val glassTint: Color
+
+    if (isDark) {
+        when (cardSurfaceStyle) {
+            CardSurfaceStyle.BLACK -> {
+                surface = if (isAmoled) Color(0xFF09090B) else Color(0xFF101014)
+                elevated = Color(0xFF181920)
+                pressed = Color(0xFF22232B)
+                glassTint = Color(0xCC0C0D11)
+            }
+            CardSurfaceStyle.DARK_GRAY -> {
+                surface = Color(0xFF1A1B22)
+                elevated = Color(0xFF24262F)
+                pressed = Color(0xFF2F323D)
+                glassTint = Color(0xD91A1B22)
+            }
+            CardSurfaceStyle.ACCENT_TINT -> {
+                surface = hslToColor(hue, 0.16f * satFactor, if (isAmoled) 0.055f else 0.075f)
+                elevated = hslToColor(hue, 0.18f * satFactor, if (isAmoled) 0.095f else 0.115f)
+                pressed = hslToColor(hue, 0.20f * satFactor, 0.155f)
+                glassTint = hslToColor(hue, 0.20f * satFactor, 0.08f, alpha = 0.72f)
+            }
+            CardSurfaceStyle.TRANSLUCENT_GLASS -> {
+                surface = hslToColor(hue, 0.10f * satFactor, 0.12f, alpha = 0.62f)
+                elevated = hslToColor(hue, 0.12f * satFactor, 0.17f, alpha = 0.74f)
+                pressed = hslToColor(hue, 0.14f * satFactor, 0.22f, alpha = 0.82f)
+                glassTint = hslToColor(hue, 0.14f * satFactor, 0.10f, alpha = 0.56f)
+            }
+        }
+    } else {
+        when (cardSurfaceStyle) {
+            CardSurfaceStyle.BLACK -> {
+                surface = Color.White
+                elevated = Color(0xFFF0F1F6)
+                pressed = Color(0xFFE4E6EE)
+                glassTint = Color.White.copy(alpha = 0.88f)
+            }
+            CardSurfaceStyle.DARK_GRAY -> {
+                surface = Color(0xFFECEEF3)
+                elevated = Color(0xFFE2E5EC)
+                pressed = Color(0xFFD6DAE4)
+                glassTint = Color(0xEBEEF0F5)
+            }
+            CardSurfaceStyle.ACCENT_TINT -> {
+                surface = hslToColor(hue, 0.22f * satFactor, 0.97f)
+                elevated = hslToColor(hue, 0.26f * satFactor, 0.935f)
+                pressed = hslToColor(hue, 0.28f * satFactor, 0.895f)
+                glassTint = hslToColor(hue, 0.22f * satFactor, 0.96f, alpha = 0.86f)
+            }
+            CardSurfaceStyle.TRANSLUCENT_GLASS -> {
+                surface = Color.White.copy(alpha = 0.76f)
+                elevated = Color(0xFFF2F4FA).copy(alpha = 0.86f)
+                pressed = Color(0xFFE6E9F2).copy(alpha = 0.92f)
+                glassTint = Color.White.copy(alpha = 0.74f)
+            }
+        }
+    }
+
+    val effectiveSurface = compositeOver(surface, background)
+    val textPrimary = ensureWcagForeground(
+        preferred = if (isDark) Color.White else Color(0xFF111216),
+        background = effectiveSurface,
+        minRatio = 4.5f
+    )
+    val textSecondary = ensureWcagForeground(
+        preferred = if (isDark) Color(0xFFB5B8C4) else Color(0xFF474A54),
+        background = effectiveSurface,
+        minRatio = 4.5f
+    )
+    val textTertiary = ensureWcagForeground(
+        preferred = if (isDark) Color(0xFF9196A5) else Color(0xFF5D616D),
+        background = effectiveSurface,
+        minRatio = 4.5f
+    )
+    val accentOnSurface = ensureWcagForeground(
+        preferred = accent,
+        background = effectiveSurface,
+        minRatio = 4.5f
+    )
+    val (buttonAccent, onAccent) = resolveButtonOnAccent(accent)
+
+    val hairline = if (isDark) {
+        if (cardSurfaceStyle == CardSurfaceStyle.TRANSLUCENT_GLASS) Color.White.copy(alpha = 0.16f)
+        else Color.White.copy(alpha = 0.10f)
+    } else {
+        if (cardSurfaceStyle == CardSurfaceStyle.BLACK) Color(0x28111216)
+        else Color(0x1C111216)
+    }
+
+    // Restrained top ambient tint — never floods the screen with bright colors
+    val ambientTop = when {
+        isAmoled -> hslToColor(hue, 0.35f * satFactor, 0.14f, alpha = 0.12f)
+        isDark -> hslToColor(hue, 0.38f * satFactor, 0.16f, alpha = 0.18f)
+        else -> hslToColor(hue, 0.35f * satFactor, 0.78f, alpha = 0.14f)
+    }
+
+    return SonoraTintedPalette(
+        accent = accent,
+        background = background,
+        surface = surface,
+        elevated = elevated,
+        pressed = pressed,
+        glassTint = glassTint,
+        ambientTop = ambientTop,
+        hairline = hairline,
+        textPrimary = textPrimary,
+        textSecondary = textSecondary,
+        textTertiary = textTertiary,
+        accentOnSurface = accentOnSurface,
+        onAccent = onAccent,
+        buttonAccent = buttonAccent,
+        controlFill = if (isDark) Color.White.copy(alpha = 0.10f) else Color(0x14111216),
+        scrimOverlay = if (isDark) Color.Black.copy(alpha = 0.45f) else Color(0x26111216),
+        isNearGray = nearGray,
+        isDark = isDark,
+        isAmoled = isAmoled,
+        isTranslucentCards = cardSurfaceStyle == CardSurfaceStyle.TRANSLUCENT_GLASS
+    )
+}
+
+fun computeTintedBlackPalette(accent: Color): SonoraTintedPalette {
+    val hsl = rgbToHsl(accent.red, accent.green, accent.blue)
+    val hue = hsl[0]
+    val srcSat = hsl[1]
+    val nearGray = srcSat < 0.08f
+    val satFactor = if (nearGray) 0f else 1f
+    val surface = hslToColor(hue, 0.24f * satFactor, 0.07f)
+    val (buttonAccent, onAccent) = resolveButtonOnAccent(accent)
+
     return SonoraTintedPalette(
         accent = accent,
         background = hslToColor(hue, 0.28f * satFactor, 0.035f),
-        surface = hslToColor(hue, 0.24f * satFactor, 0.07f),
+        surface = surface,
         elevated = hslToColor(hue, 0.22f * satFactor, 0.105f),
         pressed = hslToColor(hue, 0.20f * satFactor, 0.14f),
         glassTint = hslToColor(hue, 0.30f * satFactor, 0.06f, alpha = 0.40f),
         ambientTop = hslToColor(hue, 0.55f * satFactor, 0.22f, alpha = 0.55f),
+        accentOnSurface = ensureWcagForeground(accent, surface, 4.5f),
+        onAccent = onAccent,
+        buttonAccent = buttonAccent,
         isNearGray = nearGray
     )
 }

@@ -69,8 +69,6 @@ import com.example.ui.components.TrackRowItem
 import com.example.ui.components.sonoraLiquidGlassSurface
 import com.example.ui.theme.LocalSonoraAccent
 import com.example.ui.theme.LocalSonoraPalette
-import com.example.ui.theme.SonoraTextPrimary
-import com.example.ui.theme.SonoraTextSecondary
 import com.example.ui.viewmodel.SonoraViewModel
 
 private enum class LikedSortMode(val label: String) {
@@ -169,7 +167,7 @@ fun YtLikedSongsScreen(
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Volver",
-                    tint = SonoraTextPrimary
+                    tint = palette.textPrimary
                 )
             }
             Spacer(Modifier.width(12.dp))
@@ -177,7 +175,7 @@ fun YtLikedSongsScreen(
                 Text(
                     text = stringResource(R.string.yt_liked_title),
                     style = MaterialTheme.typography.titleLarge,
-                    color = SonoraTextPrimary,
+                    color = palette.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -188,7 +186,7 @@ fun YtLikedSongsScreen(
                         "${filteredSongs.size} canciones"
                     },
                     style = MaterialTheme.typography.bodyMedium,
-                    color = SonoraTextSecondary
+                    color = palette.textSecondary
                 )
             }
             IconButton(
@@ -208,7 +206,7 @@ fun YtLikedSongsScreen(
                     Icon(
                         imageVector = Icons.Rounded.Sync,
                         contentDescription = "Sincronizar Me gusta",
-                        tint = SonoraTextPrimary
+                        tint = palette.textPrimary
                     )
                 }
             }
@@ -224,12 +222,12 @@ fun YtLikedSongsScreen(
                 placeholder = { Text("Filtrar por canción, artista o álbum") },
                 singleLine = true,
                 leadingIcon = {
-                    Icon(Icons.Rounded.Search, contentDescription = null, tint = SonoraTextSecondary)
+                    Icon(Icons.Rounded.Search, contentDescription = null, tint = palette.textSecondary)
                 },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
                         IconButton(onClick = { searchQuery = "" }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Limpiar filtro", tint = SonoraTextSecondary)
+                            Icon(Icons.Rounded.Close, contentDescription = "Limpiar filtro", tint = palette.textSecondary)
                         }
                     }
                 },
@@ -239,10 +237,10 @@ fun YtLikedSongsScreen(
                     unfocusedBorderColor = Color.Transparent,
                     focusedContainerColor = palette.elevated,
                     unfocusedContainerColor = palette.surface,
-                    focusedTextColor = SonoraTextPrimary,
-                    unfocusedTextColor = SonoraTextPrimary,
-                    focusedPlaceholderColor = SonoraTextSecondary,
-                    unfocusedPlaceholderColor = SonoraTextSecondary
+                    focusedTextColor = palette.textPrimary,
+                    unfocusedTextColor = palette.textPrimary,
+                    focusedPlaceholderColor = palette.textSecondary,
+                    unfocusedPlaceholderColor = palette.textSecondary
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -263,10 +261,10 @@ fun YtLikedSongsScreen(
                         onClick = { sortMode = mode },
                         label = { Text(mode.label) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = Color.White.copy(alpha = 0.16f),
-                            selectedLabelColor = SonoraTextPrimary,
+                            selectedContainerColor = palette.elevated,
+                            selectedLabelColor = palette.textPrimary,
                             containerColor = palette.surface,
-                            labelColor = SonoraTextSecondary
+                            labelColor = palette.textSecondary
                         ),
                         border = null,
                         modifier = Modifier.testTag("yt_liked_sort_${mode.name.lowercase()}")
@@ -301,7 +299,7 @@ fun YtLikedSongsScreen(
                         Text(
                             text = stringResource(R.string.yt_liked_empty),
                             style = MaterialTheme.typography.bodyLarge,
-                            color = SonoraTextSecondary,
+                            color = palette.textSecondary,
                             textAlign = TextAlign.Center
                         )
                     }
@@ -317,7 +315,7 @@ fun YtLikedSongsScreen(
                 Text(
                     text = "Sin resultados para \"$searchQuery\"",
                     style = MaterialTheme.typography.bodyLarge,
-                    color = SonoraTextSecondary,
+                    color = palette.textSecondary,
                     textAlign = TextAlign.Center
                 )
             }
@@ -336,7 +334,10 @@ fun YtLikedSongsScreen(
                     ) {
                         Button(
                             onClick = { onPlayQueue(filteredSongs, 0) },
-                            colors = ButtonDefaults.buttonColors(containerColor = accent),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = palette.buttonAccent,
+                                contentColor = palette.onAccent
+                            ),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -351,7 +352,7 @@ fun YtLikedSongsScreen(
                             onClick = { onPlayQueue(filteredSongs.shuffled(), 0) },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = palette.elevated,
-                                contentColor = SonoraTextPrimary
+                                contentColor = palette.textPrimary
                             ),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
@@ -359,9 +360,9 @@ fun YtLikedSongsScreen(
                                 .height(48.dp)
                                 .testTag("yt_liked_shuffle_button")
                         ) {
-                            Icon(Icons.Rounded.Shuffle, contentDescription = null, tint = SonoraTextPrimary)
+                            Icon(Icons.Rounded.Shuffle, contentDescription = null, tint = palette.textPrimary)
                             Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.shuffle), color = SonoraTextPrimary)
+                            Text(stringResource(R.string.shuffle), color = palette.textPrimary)
                         }
                     }
                     Spacer(Modifier.height(8.dp))
@@ -401,7 +402,7 @@ fun YtLikedSongsScreen(
                             Text(
                                 text = if (isSyncing) "Cargando más Me gusta de YouTube Music..." else "Cargando más canciones...",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = SonoraTextSecondary
+                                color = palette.textSecondary
                             )
                         }
                     }

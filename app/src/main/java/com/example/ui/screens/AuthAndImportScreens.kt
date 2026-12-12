@@ -82,11 +82,8 @@ import com.example.model.SpotifyImportState
 import com.example.model.YouTubeAuthSessionPayload
 import com.example.ui.components.GlassCard
 import com.example.ui.theme.LocalSonoraAccent
-import com.example.ui.theme.SonoraBackground
+import com.example.ui.theme.LocalSonoraPalette
 import com.example.ui.theme.SonoraSuccess
-import com.example.ui.theme.SonoraTextPrimary
-import com.example.ui.theme.SonoraTextSecondary
-import com.example.ui.theme.SonoraTextTertiary
 import org.json.JSONObject
 import org.json.JSONTokener
 
@@ -127,6 +124,7 @@ fun YouTubeSignInScreen(
 ) {
     BackHandler { onClose() }
     val accent = LocalSonoraAccent.current
+    val palette = LocalSonoraPalette.current
 
     var pageProgress by remember { mutableIntStateOf(0) }
     var currentUrl by remember { mutableStateOf(YTM_SIGN_IN_URL) }
@@ -233,7 +231,7 @@ fun YouTubeSignInScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(SonoraBackground)
+            .background(palette.background)
             .statusBarsPadding()
             .navigationBarsPadding()
             .testTag("yt_signin_screen")
@@ -242,7 +240,7 @@ fun YouTubeSignInScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xE614141C))
+                .background(palette.surface)
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -255,7 +253,7 @@ fun YouTubeSignInScreen(
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Cerrar inicio de sesión",
-                    tint = SonoraTextPrimary
+                    tint = palette.textPrimary
                 )
             }
             Spacer(Modifier.width(6.dp))
@@ -263,12 +261,12 @@ fun YouTubeSignInScreen(
                 Text(
                     text = "Conectar YouTube Music",
                     style = MaterialTheme.typography.titleLarge,
-                    color = SonoraTextPrimary
+                    color = palette.textPrimary
                 )
                 Text(
                     text = "Inicia sesión con tu cuenta de Google",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = SonoraTextSecondary
+                    color = palette.textSecondary
                 )
             }
             if (isSyncing) {
@@ -283,7 +281,7 @@ fun YouTubeSignInScreen(
                         onClick = { showManualMode = true },
                         modifier = Modifier.testTag("yt_signin_manual_button")
                     ) {
-                        Text("Cookie", color = SonoraTextSecondary)
+                        Text("Cookie", color = palette.textSecondary)
                     }
                     TextButton(
                         onClick = {
@@ -303,13 +301,13 @@ fun YouTubeSignInScreen(
                 progress = { pageProgress / 100f },
                 modifier = Modifier.fillMaxWidth().height(2.dp),
                 color = accent,
-                trackColor = Color.White.copy(alpha = 0.08f)
+                trackColor = palette.hairline
             )
         }
 
         if (!authError.isNullOrBlank()) {
             Surface(
-                color = Color(0xFF17171C),
+                color = palette.elevated,
                 border = BorderStroke(1.dp, accent.copy(alpha = 0.65f)),
                 modifier = Modifier.fillMaxWidth().padding(12.dp),
                 shape = RoundedCornerShape(12.dp)
@@ -317,7 +315,7 @@ fun YouTubeSignInScreen(
                 Text(
                     text = authError,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = SonoraTextPrimary,
+                    color = palette.textPrimary,
                     modifier = Modifier.padding(12.dp)
                 )
             }
@@ -345,7 +343,7 @@ fun YouTubeSignInScreen(
                                 "Iniciar sesión con YouTube Music"
                             },
                             style = MaterialTheme.typography.titleLarge,
-                            color = SonoraTextPrimary
+                            color = palette.textPrimary
                         )
                         Text(
                             text = if (rendererCrashed) {
@@ -354,7 +352,7 @@ fun YouTubeSignInScreen(
                                 "Pega tus cookies de sesión de music.youtube.com (deben incluir SAPISID) o vuelve al inicio de sesión web con Google."
                             },
                             style = MaterialTheme.typography.bodyMedium,
-                            color = SonoraTextSecondary
+                            color = palette.textSecondary
                         )
                         Button(
                             onClick = {
@@ -362,7 +360,10 @@ fun YouTubeSignInScreen(
                                 showManualMode = false
                                 pageProgress = 0
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = accent),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = palette.buttonAccent,
+                                contentColor = palette.onAccent
+                            ),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth().height(48.dp)
                         ) {
@@ -382,7 +383,7 @@ fun YouTubeSignInScreen(
                         Text(
                             text = "Conexión rápida con Cookie de YouTube Music",
                             style = MaterialTheme.typography.titleMedium,
-                            color = SonoraTextPrimary
+                            color = palette.textPrimary
                         )
                         OutlinedTextField(
                             value = manualCookieInput,
@@ -393,8 +394,10 @@ fun YouTubeSignInScreen(
                             shape = RoundedCornerShape(14.dp),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = accent,
-                                unfocusedBorderColor = Color.White.copy(alpha = 0.18f),
-                                focusedLabelColor = accent
+                                unfocusedBorderColor = palette.hairline,
+                                focusedLabelColor = accent,
+                                focusedTextColor = palette.textPrimary,
+                                unfocusedTextColor = palette.textPrimary
                             ),
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -404,7 +407,10 @@ fun YouTubeSignInScreen(
                                 emitCapturedSession(YouTubeAuthSessionPayload(cookies = manualCookieInput.trim()))
                             },
                             enabled = manualCookieInput.contains("SAPISID"),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = palette.buttonAccent,
+                                contentColor = palette.onAccent
+                            ),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth().height(48.dp)
                         ) {
@@ -500,6 +506,7 @@ fun SpotifyImportSheet(
     var textTracksInput by remember { mutableStateOf("") }
 
     val accent = LocalSonoraAccent.current
+    val palette = LocalSonoraPalette.current
     val spotifyGreen = Color(0xFF1DB954)
 
     com.example.ui.components.SonoraLiquidModalSheet(
@@ -540,12 +547,12 @@ fun SpotifyImportSheet(
                         Text(
                             text = "Importar desde Spotify",
                             style = MaterialTheme.typography.headlineMedium,
-                            color = SonoraTextPrimary
+                            color = palette.textPrimary
                         )
                         Text(
                             text = "Convierte playlists a YouTube Music sin anuncios",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = SonoraTextSecondary
+                            color = palette.textSecondary
                         )
                     }
                 }
@@ -556,7 +563,7 @@ fun SpotifyImportSheet(
                     },
                     modifier = Modifier.minimumInteractiveComponentSize()
                 ) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Cerrar", tint = SonoraTextSecondary)
+                    Icon(Icons.Rounded.Close, contentDescription = "Cerrar", tint = palette.textSecondary)
                 }
             }
 
@@ -574,7 +581,7 @@ fun SpotifyImportSheet(
                             Text(
                                 text = importState.message,
                                 style = MaterialTheme.typography.titleMedium,
-                                color = SonoraTextPrimary
+                                color = palette.textPrimary
                             )
                         }
                     }
@@ -596,25 +603,25 @@ fun SpotifyImportSheet(
                                 Text(
                                     text = importState.playlistTitle,
                                     style = MaterialTheme.typography.titleLarge,
-                                    color = SonoraTextPrimary
+                                    color = palette.textPrimary
                                 )
                             }
                             Text(
                                 text = "Emparejando ${importState.processedCount} de ${importState.totalCount} canciones (${importState.matchedCount} encontradas)...",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = SonoraTextSecondary
+                                color = palette.textSecondary
                             )
                             LinearProgressIndicator(
                                 progress = { progress },
                                 modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
                                 color = spotifyGreen,
-                                trackColor = Color.White.copy(alpha = 0.12f)
+                                trackColor = palette.hairline
                             )
                             if (importState.currentTrackName.isNotBlank()) {
                                 Text(
                                     text = "Buscando: ${importState.currentTrackName}",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = SonoraTextTertiary
+                                    color = palette.textTertiary
                                 )
                             }
                         }
@@ -640,12 +647,12 @@ fun SpotifyImportSheet(
                             Text(
                                 text = "¡Playlist importada!",
                                 style = MaterialTheme.typography.headlineMedium,
-                                color = SonoraTextPrimary
+                                color = palette.textPrimary
                             )
                             Text(
                                 text = "\"${importState.playlistTitle}\" • ${importState.matchedCount} de ${importState.totalCount} canciones listas sin anuncios.",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = SonoraTextSecondary,
+                                color = palette.textSecondary,
                                 textAlign = TextAlign.Center
                             )
                             Spacer(Modifier.height(6.dp))
@@ -656,10 +663,10 @@ fun SpotifyImportSheet(
                                 OutlinedButton(
                                     onClick = onReset,
                                     shape = RoundedCornerShape(14.dp),
-                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f)),
+                                    border = BorderStroke(1.dp, palette.hairline),
                                     modifier = Modifier.weight(1f).height(48.dp)
                                 ) {
-                                    Text("Importar otra", color = SonoraTextPrimary)
+                                    Text("Importar otra", color = palette.textPrimary)
                                 }
                                 Button(
                                     onClick = {
@@ -668,7 +675,10 @@ fun SpotifyImportSheet(
                                         onDismiss()
                                         onOpenPlaylist(id)
                                     },
-                                    colors = ButtonDefaults.buttonColors(containerColor = accent),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = palette.buttonAccent,
+                                        contentColor = palette.onAccent
+                                    ),
                                     shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier
                                         .weight(1f)
@@ -696,11 +706,14 @@ fun SpotifyImportSheet(
                             Text(
                                 text = importState.message,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = SonoraTextSecondary
+                                color = palette.textSecondary
                             )
                             Button(
                                 onClick = onReset,
-                                colors = ButtonDefaults.buttonColors(containerColor = accent),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = palette.buttonAccent,
+                                    contentColor = palette.onAccent
+                                ),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
                                 Text("Intentar de nuevo")
@@ -713,7 +726,7 @@ fun SpotifyImportSheet(
                     TabRow(
                         selectedTabIndex = selectedTab,
                         containerColor = Color.Transparent,
-                        contentColor = SonoraTextPrimary,
+                        contentColor = palette.textPrimary,
                         indicator = { tabPositions ->
                             SecondaryIndicator(
                                 modifier = Modifier.tabIndicatorOffset(tabPositions[selectedTab]),
@@ -752,7 +765,7 @@ fun SpotifyImportSheet(
                                     Icon(
                                         imageVector = Icons.Rounded.ContentPaste,
                                         contentDescription = "Pegar del portapapeles",
-                                        tint = SonoraTextSecondary
+                                        tint = palette.textSecondary
                                     )
                                 }
                             },
@@ -760,9 +773,11 @@ fun SpotifyImportSheet(
                             shape = RoundedCornerShape(16.dp),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = spotifyGreen,
-                                unfocusedBorderColor = Color.White.copy(alpha = 0.18f),
+                                unfocusedBorderColor = palette.hairline,
                                 focusedLabelColor = spotifyGreen,
-                                cursorColor = spotifyGreen
+                                cursorColor = spotifyGreen,
+                                focusedTextColor = palette.textPrimary,
+                                unfocusedTextColor = palette.textPrimary
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -772,7 +787,7 @@ fun SpotifyImportSheet(
                         Text(
                             text = "Pega cualquier enlace público de playlist o álbum de Spotify (open.spotify.com o spotify.link). Sonora buscará cada canción en YouTube Music automáticamente.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = SonoraTextSecondary
+                            color = palette.textSecondary
                         )
                         Spacer(Modifier.height(16.dp))
                         Button(
@@ -799,8 +814,10 @@ fun SpotifyImportSheet(
                             shape = RoundedCornerShape(16.dp),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = spotifyGreen,
-                                unfocusedBorderColor = Color.White.copy(alpha = 0.18f),
-                                focusedLabelColor = spotifyGreen
+                                unfocusedBorderColor = palette.hairline,
+                                focusedLabelColor = spotifyGreen,
+                                focusedTextColor = palette.textPrimary,
+                                unfocusedTextColor = palette.textPrimary
                             ),
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -816,8 +833,10 @@ fun SpotifyImportSheet(
                             shape = RoundedCornerShape(16.dp),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = spotifyGreen,
-                                unfocusedBorderColor = Color.White.copy(alpha = 0.18f),
-                                focusedLabelColor = spotifyGreen
+                                unfocusedBorderColor = palette.hairline,
+                                focusedLabelColor = spotifyGreen,
+                                focusedTextColor = palette.textPrimary,
+                                unfocusedTextColor = palette.textPrimary
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()

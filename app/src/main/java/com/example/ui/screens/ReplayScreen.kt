@@ -73,9 +73,7 @@ import com.example.ui.components.TrackRowItem
 import com.example.ui.components.sonoraLiquidGlassSurface
 import com.example.ui.theme.LocalSonoraAccent
 import com.example.ui.theme.LocalSonoraAccentSecondary
-import com.example.ui.theme.SonoraTextPrimary
-import com.example.ui.theme.SonoraTextSecondary
-import com.example.ui.theme.SonoraTextTertiary
+import com.example.ui.theme.LocalSonoraPalette
 import com.example.ui.viewmodel.SonoraViewModel
 import java.util.Locale
 
@@ -93,6 +91,7 @@ fun ReplayScreen(
     val context = LocalContext.current
     val accent = LocalSonoraAccent.current
     val accentSecondary = LocalSonoraAccentSecondary.current
+    val palette = LocalSonoraPalette.current
     val period by viewModel.statsPeriod.collectAsState()
     val stats by viewModel.replayStats.collectAsState()
 
@@ -160,7 +159,7 @@ fun ReplayScreen(
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Volver",
-                    tint = SonoraTextPrimary
+                    tint = palette.textPrimary
                 )
             }
             Spacer(Modifier.width(12.dp))
@@ -168,12 +167,12 @@ fun ReplayScreen(
                 Text(
                     text = stringResource(R.string.replay_title),
                     style = MaterialTheme.typography.titleLarge,
-                    color = SonoraTextPrimary
+                    color = palette.textPrimary
                 )
                 Text(
                     text = "Tu actividad y tendencias musicales",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = SonoraTextSecondary
+                    color = palette.textSecondary
                 )
             }
             IconButton(
@@ -185,7 +184,7 @@ fun ReplayScreen(
                 Icon(
                     imageVector = Icons.Rounded.History,
                     contentDescription = "Abrir historial completo",
-                    tint = SonoraTextPrimary
+                    tint = palette.textPrimary
                 )
             }
             if (stats.totalPlays > 0) {
@@ -216,14 +215,14 @@ fun ReplayScreen(
                     label = { Text(item.label) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = accent.copy(alpha = 0.25f),
-                        selectedLabelColor = SonoraTextPrimary,
-                        containerColor = Color.White.copy(alpha = 0.06f),
-                        labelColor = SonoraTextSecondary
+                        selectedLabelColor = palette.textPrimary,
+                        containerColor = palette.surface,
+                        labelColor = palette.textSecondary
                     ),
                     border = FilterChipDefaults.filterChipBorder(
                         enabled = true,
                         selected = selected,
-                        borderColor = Color.White.copy(alpha = 0.14f),
+                        borderColor = palette.hairline,
                         selectedBorderColor = accent.copy(alpha = 0.65f)
                     ),
                     modifier = Modifier.testTag("replay_period_${item.name.lowercase()}")
@@ -258,7 +257,7 @@ fun ReplayScreen(
                         Text(
                             text = stringResource(R.string.replay_empty),
                             style = MaterialTheme.typography.bodyLarge,
-                            color = SonoraTextSecondary,
+                            color = palette.textSecondary,
                             textAlign = TextAlign.Center
                         )
                         Spacer(Modifier.height(16.dp))
@@ -270,7 +269,7 @@ fun ReplayScreen(
                         ) {
                             Icon(Icons.Rounded.History, contentDescription = null, tint = accent)
                             Spacer(Modifier.width(6.dp))
-                            Text("Ver historial", color = SonoraTextPrimary)
+                            Text("Ver historial", color = palette.textPrimary)
                         }
                     }
                 }
@@ -291,9 +290,9 @@ fun ReplayScreen(
                             .background(
                                 Brush.linearGradient(
                                     colors = listOf(
-                                        accent.copy(alpha = 0.34f),
-                                        accentSecondary.copy(alpha = 0.24f),
-                                        Color(0xFF151520)
+                                        accent.copy(alpha = if (palette.isDark) 0.34f else 0.16f),
+                                        accentSecondary.copy(alpha = if (palette.isDark) 0.24f else 0.12f),
+                                        palette.surface
                                     )
                                 )
                             )
@@ -308,7 +307,7 @@ fun ReplayScreen(
                                 Text(
                                     text = period.label.uppercase(),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White.copy(alpha = 0.72f)
+                                    color = palette.textSecondary
                                 )
                                 Text(
                                     text = decimalHoursLabel,
@@ -321,13 +320,13 @@ fun ReplayScreen(
                             Text(
                                 text = totalTimeLabel,
                                 style = MaterialTheme.typography.displayLarge,
-                                color = Color.White,
+                                color = palette.textPrimary,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
                                 text = "${stats.totalPlays} reproducciones • ${stats.uniqueTracks} temas distintos",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White.copy(alpha = 0.85f)
+                                color = palette.textSecondary
                             )
                         }
                     }
@@ -401,7 +400,7 @@ fun ReplayScreen(
                         Text(
                             text = "Top artistas",
                             style = MaterialTheme.typography.headlineMedium,
-                            color = SonoraTextPrimary,
+                            color = palette.textPrimary,
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
                         )
                         GlassCard(
@@ -428,7 +427,7 @@ fun ReplayScreen(
                                         Text(
                                             text = artistStat.artist,
                                             style = MaterialTheme.typography.titleMedium,
-                                            color = SonoraTextPrimary,
+                                            color = palette.textPrimary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f)
@@ -436,11 +435,11 @@ fun ReplayScreen(
                                         Text(
                                             text = "${artistStat.totalPlays}× • ${artistStat.estimatedMinutes} min",
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = SonoraTextSecondary
+                                            color = palette.textSecondary
                                         )
                                     }
                                     if (idx < stats.topArtists.lastIndex) {
-                                        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+                                        HorizontalDivider(color = palette.hairline)
                                     }
                                 }
                             }
@@ -454,7 +453,7 @@ fun ReplayScreen(
                         Text(
                             text = "Top álbumes",
                             style = MaterialTheme.typography.headlineMedium,
-                            color = SonoraTextPrimary,
+                            color = palette.textPrimary,
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
                         )
                         GlassCard(
@@ -483,13 +482,13 @@ fun ReplayScreen(
                                                 modifier = Modifier
                                                     .size(42.dp)
                                                     .clip(RoundedCornerShape(8.dp))
-                                                    .background(Color.White.copy(alpha = 0.08f)),
+                                                    .background(palette.controlFill),
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Rounded.Album,
                                                     contentDescription = null,
-                                                    tint = SonoraTextSecondary
+                                                    tint = palette.textSecondary
                                                 )
                                             }
                                         }
@@ -498,19 +497,19 @@ fun ReplayScreen(
                                             Text(
                                                 text = albumStat.album,
                                                 style = MaterialTheme.typography.titleMedium,
-                                                color = SonoraTextPrimary,
+                                                color = palette.textPrimary,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
                                                 text = "${albumStat.totalPlays} reproducciones • ${albumStat.estimatedMinutes} min",
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = SonoraTextSecondary
+                                                color = palette.textSecondary
                                             )
                                         }
                                     }
                                     if (idx < stats.topAlbums.lastIndex) {
-                                        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+                                        HorizontalDivider(color = palette.hairline)
                                     }
                                 }
                             }
@@ -524,7 +523,7 @@ fun ReplayScreen(
                         Text(
                             text = "Top canciones",
                             style = MaterialTheme.typography.headlineMedium,
-                            color = SonoraTextPrimary,
+                            color = palette.textPrimary,
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
                         )
                     }
@@ -571,16 +570,16 @@ fun ReplayScreen(
                     ) {
                         OutlinedButton(
                             onClick = onOpenHistory,
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+                            border = BorderStroke(1.dp, palette.hairline),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
                                 .testTag("replay_open_history_footer")
                         ) {
-                            Icon(Icons.Rounded.History, contentDescription = null, tint = SonoraTextPrimary)
+                            Icon(Icons.Rounded.History, contentDescription = null, tint = palette.textPrimary)
                             Spacer(Modifier.width(6.dp))
-                            Text("Ver historial", color = SonoraTextPrimary)
+                            Text("Ver historial", color = palette.textPrimary)
                         }
                         OutlinedButton(
                             onClick = ::shareReplaySummary,
@@ -610,6 +609,7 @@ private fun ReplayMetricCard(
     label: String,
     value: String
 ) {
+    val palette = LocalSonoraPalette.current
     GlassCard(
         modifier = modifier,
         shape = RoundedCornerShape(18.dp)
@@ -629,12 +629,12 @@ private fun ReplayMetricCard(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelMedium,
-                    color = SonoraTextSecondary
+                    color = palette.textSecondary
                 )
                 Text(
                     text = value,
                     style = MaterialTheme.typography.titleMedium,
-                    color = SonoraTextPrimary,
+                    color = palette.textPrimary,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -650,6 +650,7 @@ private fun MonthlyHoursBarChartCard(
     accent: Color,
     accentSecondary: Color
 ) {
+    val palette = LocalSonoraPalette.current
     val maxHours = remember(months) {
         months.maxOfOrNull { it.hours }?.coerceAtLeast(0.25f) ?: 1f
     }
@@ -658,7 +659,7 @@ private fun MonthlyHoursBarChartCard(
         Text(
             text = "Horas por mes",
             style = MaterialTheme.typography.headlineMedium,
-            color = SonoraTextPrimary,
+            color = palette.textPrimary,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
         )
         GlassCard(
@@ -682,7 +683,7 @@ private fun MonthlyHoursBarChartCard(
                         Text(
                             text = valLabel,
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (m.minutes > 0L) SonoraTextPrimary else SonoraTextTertiary,
+                            color = if (m.minutes > 0L) palette.textPrimary else palette.textTertiary,
                             textAlign = TextAlign.Center,
                             maxLines = 1,
                             modifier = Modifier.weight(1f)
@@ -695,7 +696,7 @@ private fun MonthlyHoursBarChartCard(
                         .fillMaxWidth()
                         .height(128.dp)
                 ) {
-                    val guideColor = Color.White.copy(alpha = 0.08f)
+                    val guideColor = palette.hairline
                     listOf(0.25f, 0.5f, 0.75f, 1f).forEach { level ->
                         val y = size.height * (1f - level)
                         drawLine(
@@ -728,7 +729,7 @@ private fun MonthlyHoursBarChartCard(
                                 barBrush
                             } else {
                                 Brush.verticalGradient(
-                                    listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.10f))
+                                    listOf(palette.controlFill, palette.hairline)
                                 )
                             },
                             topLeft = Offset(left, top),
@@ -746,7 +747,7 @@ private fun MonthlyHoursBarChartCard(
                         Text(
                             text = m.label,
                             style = MaterialTheme.typography.labelSmall,
-                            color = SonoraTextSecondary,
+                            color = palette.textSecondary,
                             textAlign = TextAlign.Center,
                             maxLines = 1,
                             modifier = Modifier.weight(1f)

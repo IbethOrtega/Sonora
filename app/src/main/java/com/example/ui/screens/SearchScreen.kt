@@ -73,9 +73,6 @@ import com.example.ui.components.TrackRowItem
 import com.example.ui.components.sonoraLiquidGlassSurface
 import com.example.ui.theme.LocalSonoraAccent
 import com.example.ui.theme.LocalSonoraPalette
-import com.example.ui.theme.SonoraTextPrimary
-import com.example.ui.theme.SonoraTextSecondary
-import com.example.ui.theme.SonoraTextTertiary
 import com.example.ui.viewmodel.SearchUiState
 
 @Composable
@@ -131,7 +128,7 @@ fun SearchScreen(
                     Text(
                         text = "Buscar",
                         style = MaterialTheme.typography.displayLarge,
-                        color = SonoraTextPrimary
+                        color = palette.textPrimary
                     )
                     Box(
                         modifier = Modifier
@@ -160,7 +157,7 @@ fun SearchScreen(
                             Text(
                                 text = "Mezclar 2 temas",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = SonoraTextPrimary
+                                color = palette.textPrimary
                             )
                         }
                     }
@@ -172,7 +169,7 @@ fun SearchScreen(
                     placeholder = {
                         Text(
                             "Artistas, canciones, álbumes o letras",
-                            color = SonoraTextTertiary
+                            color = palette.textTertiary
                         )
                     },
                     leadingIcon = {
@@ -191,7 +188,7 @@ fun SearchScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
                                     contentDescription = "Limpiar búsqueda",
-                                    tint = SonoraTextSecondary
+                                    tint = palette.textSecondary
                                 )
                             }
                         }
@@ -208,11 +205,11 @@ fun SearchScreen(
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = palette.elevated,
                         unfocusedContainerColor = palette.surface,
-                        focusedBorderColor = Color.White.copy(alpha = 0.24f),
+                        focusedBorderColor = palette.hairline,
                         unfocusedBorderColor = Color.Transparent,
                         cursorColor = accent,
-                        focusedTextColor = SonoraTextPrimary,
-                        unfocusedTextColor = SonoraTextPrimary
+                        focusedTextColor = palette.textPrimary,
+                        unfocusedTextColor = palette.textPrimary
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -240,7 +237,7 @@ fun SearchScreen(
                             selectedContainerColor = palette.elevated,
                             selectedLabelColor = accent,
                             containerColor = palette.surface,
-                            labelColor = SonoraTextSecondary
+                            labelColor = palette.textSecondary
                         ),
                         border = null,
                         modifier = Modifier.testTag("search_filter_${filter.name}")
@@ -275,14 +272,14 @@ fun SearchScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.Search,
                                     contentDescription = null,
-                                    tint = SonoraTextTertiary,
+                                    tint = palette.textTertiary,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(Modifier.width(12.dp))
                                 Text(
                                     text = suggestion,
                                     style = MaterialTheme.typography.bodyLarge,
-                                    color = SonoraTextPrimary
+                                    color = palette.textPrimary
                                 )
                             }
                         }
@@ -305,7 +302,7 @@ fun SearchScreen(
                         Text(
                             text = "Buscando en YouTube Music con NewPipe...",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = SonoraTextSecondary
+                            color = palette.textSecondary
                         )
                     }
                 }
@@ -352,7 +349,7 @@ fun SearchScreen(
                                 Text(
                                     text = "¿Quisiste decir \"$corrected\"?",
                                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                                    color = SonoraTextPrimary
+                                    color = palette.textPrimary
                                 )
                             }
                         }
@@ -382,13 +379,13 @@ fun SearchScreen(
                                 Text(
                                     text = "Sin resultados para \"${searchState.query}\"",
                                     style = MaterialTheme.typography.titleLarge,
-                                    color = SonoraTextPrimary
+                                    color = palette.textPrimary
                                 )
                                 Spacer(Modifier.height(6.dp))
                                 Text(
                                     text = "Prueba con otro artista, título o filtro.",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = SonoraTextSecondary
+                                    color = palette.textSecondary
                                 )
                             }
                         }
@@ -408,12 +405,12 @@ fun SearchScreen(
                             Text(
                                 text = "Canciones",
                                 style = MaterialTheme.typography.headlineMedium,
-                                color = SonoraTextPrimary
+                                color = palette.textPrimary
                             )
                             Text(
                                 text = "${results.songs.size} temas",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = SonoraTextTertiary
+                                color = palette.textTertiary
                             )
                         }
                     }
@@ -505,7 +502,7 @@ fun SearchScreen(
                         Text(
                             text = "Búsquedas recientes",
                             style = MaterialTheme.typography.titleLarge,
-                            color = SonoraTextPrimary,
+                            color = palette.textPrimary,
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
                         )
                         GlassCard(
@@ -530,14 +527,14 @@ fun SearchScreen(
                                         Icon(
                                             imageVector = Icons.Rounded.History,
                                             contentDescription = null,
-                                            tint = SonoraTextTertiary,
+                                            tint = palette.textTertiary,
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Spacer(Modifier.width(12.dp))
                                         Text(
                                             text = itemQuery,
                                             style = MaterialTheme.typography.bodyLarge,
-                                            color = SonoraTextPrimary,
+                                            color = palette.textPrimary,
                                             modifier = Modifier.weight(1f)
                                         )
                                         IconButton(
@@ -547,7 +544,7 @@ fun SearchScreen(
                                             Icon(
                                                 imageVector = Icons.Rounded.Close,
                                                 contentDescription = "Eliminar del historial",
-                                                tint = SonoraTextTertiary,
+                                                tint = palette.textTertiary,
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         }
@@ -563,7 +560,7 @@ fun SearchScreen(
                     Text(
                         text = "Búsquedas sugeridas",
                         style = MaterialTheme.typography.titleLarge,
-                        color = SonoraTextPrimary,
+                        color = palette.textPrimary,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
                     )
                     Column(
@@ -600,7 +597,7 @@ fun SearchScreen(
                                             Text(
                                                 text = prompt,
                                                 style = MaterialTheme.typography.titleMedium,
-                                                color = SonoraTextPrimary,
+                                                color = palette.textPrimary,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -618,6 +615,7 @@ fun SearchScreen(
 
 @Composable
 private fun SearchListSectionHeader(title: String, count: Int) {
+    val palette = LocalSonoraPalette.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -628,12 +626,12 @@ private fun SearchListSectionHeader(title: String, count: Int) {
         Text(
             text = title,
             style = MaterialTheme.typography.headlineMedium,
-            color = SonoraTextPrimary
+            color = palette.textPrimary
         )
         Text(
             text = "$count resultados",
             style = MaterialTheme.typography.labelMedium,
-            color = SonoraTextTertiary
+            color = palette.textTertiary
         )
     }
 }
@@ -643,6 +641,7 @@ private fun SearchBrowseListRow(
     card: BrowseCard,
     onClick: () -> Unit
 ) {
+    val palette = LocalSonoraPalette.current
     val isArtist = card.kind == ItemKind.ARTIST
     GlassCard(
         modifier = Modifier
@@ -670,7 +669,7 @@ private fun SearchBrowseListRow(
                 Text(
                     text = card.title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = SonoraTextPrimary,
+                    color = palette.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -679,7 +678,7 @@ private fun SearchBrowseListRow(
                     Text(
                         text = card.subtitle,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = SonoraTextSecondary,
+                        color = palette.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -695,11 +694,12 @@ private fun SearchCardShelf(
     cards: List<BrowseCard>,
     onOpenCard: (BrowseCard) -> Unit
 ) {
+    val palette = LocalSonoraPalette.current
     Column(modifier = Modifier.padding(vertical = 8.dp)) {
         Text(
             text = title,
             style = MaterialTheme.typography.headlineMedium,
-            color = SonoraTextPrimary,
+            color = palette.textPrimary,
             modifier = Modifier.padding(horizontal = 20.dp)
         )
         Spacer(Modifier.height(10.dp))

@@ -75,8 +75,6 @@ import com.example.ui.components.TrackRowItem
 import com.example.ui.components.sonoraLiquidGlassSurface
 import com.example.ui.theme.LocalSonoraAccent
 import com.example.ui.theme.LocalSonoraPalette
-import com.example.ui.theme.SonoraTextPrimary
-import com.example.ui.theme.SonoraTextSecondary
 import com.example.ui.viewmodel.SonoraViewModel
 import com.example.ui.viewmodel.UiState
 
@@ -154,7 +152,7 @@ fun DetailScreen(
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                                     contentDescription = "Volver",
-                                    tint = SonoraTextPrimary
+                                    tint = palette.textPrimary
                                 )
                             }
 
@@ -185,7 +183,7 @@ fun DetailScreen(
                                 Icon(
                                     imageVector = if (isSaved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
                                     contentDescription = if (isSaved) "Quitar de biblioteca" else "Guardar en biblioteca",
-                                    tint = if (isSaved) accent else SonoraTextPrimary
+                                    tint = if (isSaved) accent else palette.textPrimary
                                 )
                             }
                         }
@@ -205,7 +203,7 @@ fun DetailScreen(
                         Text(
                             text = displayTitle,
                             style = MaterialTheme.typography.headlineLarge,
-                            color = SonoraTextPrimary,
+                            color = palette.textPrimary,
                             textAlign = TextAlign.Center,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
@@ -215,7 +213,7 @@ fun DetailScreen(
                             Text(
                                 text = displaySubtitle,
                                 style = MaterialTheme.typography.bodyLarge,
-                                color = SonoraTextSecondary,
+                                color = palette.textSecondary,
                                 textAlign = TextAlign.Center,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
@@ -230,7 +228,10 @@ fun DetailScreen(
                             ) {
                                 Button(
                                     onClick = { viewModel.playPlaylistWithTransitions(tracks, 0, playlistTransitionId) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = accent),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = palette.buttonAccent,
+                                        contentColor = palette.onAccent
+                                    ),
                                     shape = RoundedCornerShape(16.dp),
                                     modifier = Modifier
                                         .weight(1f)
@@ -246,7 +247,7 @@ fun DetailScreen(
                                     shape = RoundedCornerShape(16.dp),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = palette.elevated,
-                                        contentColor = SonoraTextPrimary
+                                        contentColor = palette.textPrimary
                                     ),
                                     modifier = Modifier
                                         .weight(1f)
@@ -265,7 +266,7 @@ fun DetailScreen(
                                     shape = RoundedCornerShape(16.dp),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = palette.surface,
-                                        contentColor = Color.White
+                                        contentColor = palette.textPrimary
                                     ),
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -356,7 +357,7 @@ fun DetailScreen(
                             Text(
                                 text = shelf.title,
                                 style = MaterialTheme.typography.headlineMedium,
-                                color = SonoraTextPrimary,
+                                color = palette.textPrimary,
                                 modifier = Modifier.padding(horizontal = 20.dp)
                             )
                             Spacer(Modifier.height(10.dp))
@@ -468,7 +469,7 @@ fun LocalPlaylistDetailScreen(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                                 contentDescription = "Volver",
-                                tint = SonoraTextPrimary
+                                tint = palette.textPrimary
                             )
                         }
                     }
@@ -483,19 +484,19 @@ fun LocalPlaylistDetailScreen(
                     Text(
                         text = playlist?.name ?: "Playlist",
                         style = MaterialTheme.typography.headlineLarge,
-                        color = SonoraTextPrimary
+                        color = palette.textPrimary
                     )
                     if (!playlist?.description.isNullOrBlank()) {
                         Text(
                             text = playlist?.description.orEmpty(),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = SonoraTextSecondary
+                            color = palette.textSecondary
                         )
                     }
                     Text(
                         text = "${tracks.size} canciones",
                         style = MaterialTheme.typography.labelMedium,
-                        color = SonoraTextSecondary
+                        color = palette.textSecondary
                     )
                     if (tracks.isNotEmpty()) {
                         Spacer(Modifier.height(16.dp))
@@ -505,7 +506,10 @@ fun LocalPlaylistDetailScreen(
                         ) {
                             Button(
                                 onClick = { viewModel.playPlaylistWithTransitions(tracks, 0, playlistId) },
-                                colors = ButtonDefaults.buttonColors(containerColor = accent),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = palette.buttonAccent,
+                                    contentColor = palette.onAccent
+                                ),
                                 shape = RoundedCornerShape(16.dp),
                                 modifier = Modifier
                                     .weight(1f)
@@ -520,7 +524,7 @@ fun LocalPlaylistDetailScreen(
                                 shape = RoundedCornerShape(16.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = palette.elevated,
-                                    contentColor = SonoraTextPrimary
+                                    contentColor = palette.textPrimary
                                 ),
                                 modifier = Modifier
                                     .weight(1f)
@@ -538,7 +542,7 @@ fun LocalPlaylistDetailScreen(
                                 shape = RoundedCornerShape(16.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = palette.surface,
-                                    contentColor = Color.White
+                                    contentColor = palette.textPrimary
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -570,7 +574,7 @@ fun LocalPlaylistDetailScreen(
                         Text(
                             text = "Aún no hay canciones en esta playlist. Usa el botón de opciones (⋮) en cualquier canción para agregarla.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = SonoraTextSecondary,
+                            color = palette.textSecondary,
                             modifier = Modifier.padding(20.dp)
                         )
                     }
@@ -603,7 +607,7 @@ fun LocalPlaylistDetailScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.DeleteOutline,
                                     contentDescription = "Quitar de playlist",
-                                    tint = SonoraTextSecondary
+                                    tint = palette.textSecondary
                                 )
                             }
                         }

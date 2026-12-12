@@ -43,3 +43,6 @@ data object HistoryRoute
 @Serializable
 data object ReplayRoute
 
+@Serializable
+data object StatsRoute
+
