@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/images/sonora_banner.jpg" alt="Sonora — Liquid Glass Music Player" width="100%" />
+<img src="docs/images/sonora_logo.png" alt="Logo oficial de Sonora (Obsidian)" width="120" />
 
 # Sonora
 
@@ -27,27 +27,29 @@
 
 ---
 
-## Galería de experiencia visual
+## Capturas reales de la aplicación
 
-### Reproductor dual: Modo Tocadiscos y Letras sincronizadas
-<p align="center">
-  <img src="docs/images/sonora_player.jpg" alt="Sonora — Reproductor Tocadiscos y Letras en Tiempo Real" width="96%" />
-</p>
+### Reproductor dual: Modo Tocadiscos y Pantalla Completa
 
-- **Modo Tocadiscos (por defecto):** disco circular de portada al 80% del ancho con brazo metálico animado, anillo circular de progreso, desenfoque de fondo regulable (`0%` a `100%` / hasta `40 dp` con `RenderEffect` en Android 12+), fondo animado opcional en bucle con ahorro de batería y barra de progreso en onda animada.
-- **Modo Pantalla Completa:** diseño *edge-to-edge* con portadas animadas oficiales de Apple Music, respaldo opcional de Spotify Canvas, malla cromática dinámica (`ArtworkMeshBackdrop`) y ocultación automática de controles tras 5 segundos.
+| Modo Tocadiscos (por defecto) | Modo Pantalla Completa |
+| :---: | :---: |
+| <img src="docs/images/screenshot_turntable.jpg" alt="Reproductor de Sonora en Modo Tocadiscos" width="270" /> | <img src="docs/images/screenshot_fullscreen.jpg" alt="Reproductor de Sonora en Modo Pantalla Completa" width="270" /> |
+
+- **Modo Tocadiscos:** disco circular con la portada ocupando toda su superficie y surcos concéntricos sutiles, brazo metálico animado, anillo circular de progreso alrededor del disco, desenfoque de fondo regulable (`0%` a `100%` / hasta `40 dp` con `RenderEffect` en Android 12+), fondo animado opcional con ahorro de batería y barra inferior *Liquid Glass* con acceso directo a *Letras*, *Playlist*, *Salida de audio* y *Cola*.
+- **Modo Pantalla Completa:** diseño *edge-to-edge* detrás de la barra de estado con portadas animadas oficiales de Apple Music (y respaldo opcional de Spotify Canvas), malla cromática dinámica, píldora de vista previa de letra en vivo, control integrado de volumen y ocultación automática de controles tras 5 segundos.
 - **Letras en tiempo real:** resaltado progresivo sílaba/palabra por palabra, desenfoque focal de líneas inactivas, desplazamiento automático y calibración fina de desfase por canción (`-2.0 s` a `+2.0 s` en pasos de `100 ms`).
 
 ---
 
-### Inicio animado, Tarjetas Bento y Diseño *Liquid Glass*
+### Ajustes tipo Bento, tarjetas flotantes y diseño *Liquid Glass*
+
 <p align="center">
-  <img src="docs/images/sonora_ui.jpg" alt="Sonora — Feed Inicial Moderno y Ajustes tipo Bento" width="96%" />
+  <img src="docs/images/screenshot_settings.jpg" alt="Pantalla de Ajustes de Sonora con tarjetas Bento" width="280" />
 </p>
 
-- **Feed de Inicio interactivo:** cabecera con resplandor ambiental dinámico, chips de estado de ánimo, carrusel *Para ti hoy* con escala de enfoque al deslizar, tarjetas *Volver a escuchar* con ecualizador en vivo, paginador multicolor de *Selección rápida* y *Mixes para ti*.
-- **Ajustes con tarjetas Bento y búsqueda instantánea:** tarjetas destacadas de dos columnas, menús flotantes con escala elástica al pulsar, transiciones direccionales entre submenús y buscador interno de configuraciones.
-- **Personalización profunda:** tema oscuro Obsidian / claro, Material You (Android 12+), extracción cromática desde la portada (`Palette KTX`), selector libre de tono y brillo, modo rendimiento y **8 variantes dinámicas de ícono de aplicación** (*Sonora S-Wave*).
+- **Ajustes con tarjetas Bento y buscador:** tarjeta de cuenta conectada con Google / YouTube Music, cuadrícula Bento de dos columnas (*Reproducción y sonido* y *Apariencia e icono*), tarjetas flotantes con escala elástica al pulsar, transiciones direccionales y accesos rápidos de sonido como *Dolby Atmos*.
+- **Inicio animado y moderno:** cabecera con resplandor ambiental dinámico, chips de estado de ánimo, carrusel *Para ti hoy* con escala de enfoque al deslizar, tarjetas *Volver a escuchar* con ecualizador en vivo, paginador multicolor de *Selección rápida* y *Mixes para ti*.
+- **Personalización profunda:** tema oscuro Obsidian / claro, Material You (Android 12+), extracción cromática desde la portada (`Palette KTX`), selector libre de tono y brillo, modo rendimiento y **8 variantes dinámicas de ícono de aplicación** (incluyendo el ícono *Obsidian* mostrado arriba).
 
 ---
 
