@@ -47,7 +47,7 @@
   <img src="docs/images/screenshot_settings.jpg" alt="Pantalla de Ajustes de Sonora con tarjetas Bento" width="280" />
 </p>
 
-- **Ajustes con tarjetas Bento y buscador:** tarjeta de cuenta conectada con Google / YouTube Music, cuadrícula Bento de dos columnas (*Reproducción y sonido* y *Apariencia e icono*), tarjetas flotantes con escala elástica al pulsar, transiciones direccionales y accesos rápidos de sonido como *Dolby Atmos*.
+- **Ajustes con tarjetas Bento y buscador:** cuadrícula Bento de dos columnas (*Reproducción y sonido* y *Apariencia e icono*), tarjetas flotantes con escala elástica al pulsar, transiciones direccionales, buscador instantáneo y accesos rápidos de sonido como *Dolby Atmos*.
 - **Inicio animado y moderno:** cabecera con resplandor ambiental dinámico, chips de estado de ánimo, carrusel *Para ti hoy* con escala de enfoque al deslizar, tarjetas *Volver a escuchar* con ecualizador en vivo, paginador multicolor de *Selección rápida* y *Mixes para ti*.
 - **Personalización profunda:** tema oscuro Obsidian / claro, Material You (Android 12+), extracción cromática desde la portada (`Palette KTX`), selector libre de tono y brillo, modo rendimiento y **8 variantes dinámicas de ícono de aplicación** (incluyendo el ícono *Obsidian* mostrado arriba).
 
@@ -103,6 +103,10 @@
 ## Arquitectura del proyecto
 
 Sonora sigue una arquitectura modular basada en **MVVM + Clean Data Layer** con estado unidireccional (`StateFlow` / `collectAsStateWithLifecycle`) y navegación *type-safe* (`@Serializable` Navigation Compose).
+
+<p align="center">
+  <img src="docs/images/architecture_diagram.png" alt="Diagrama de arquitectura de Sonora" width="92%" />
+</p>
 
 ```mermaid
 flowchart TB
