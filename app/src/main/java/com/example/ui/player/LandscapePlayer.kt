@@ -26,7 +26,6 @@ import com.example.model.CanvasArtwork
 import com.example.model.QueueMoodFilter
 import com.example.model.SonoraSettings
 import com.example.model.Track
-import com.example.player.DjLiveState
 import com.example.player.PlaybackUiState
 import com.example.ui.theme.CoverGradientSpec
 import kotlinx.coroutines.flow.StateFlow
@@ -37,7 +36,6 @@ fun LandscapePlayer(
     playbackState: PlaybackUiState,
     positionMsFlow: StateFlow<Long>,
     settings: SonoraSettings,
-    djLiveState: DjLiveState,
     isLiked: Boolean,
     dismissDragModifier: Modifier,
     isPlayerActive: Boolean,
@@ -47,9 +45,6 @@ fun LandscapePlayer(
     showQueuePane: Boolean,
     accent: Color,
     onSelectPane: (Boolean) -> Unit,
-    onOpenVoiceDj: () -> Unit,
-    onSwitchDjVibe: () -> Unit,
-    onStopDjLive: () -> Unit,
     onOpenAlbum: () -> Unit,
     onOpenArtist: () -> Unit,
     onToggleLike: () -> Unit,
@@ -60,7 +55,6 @@ fun LandscapePlayer(
     onSkipPrevious: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
-    onToggleDj: () -> Unit,
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
     onAddToPlaylist: () -> Unit,
@@ -88,7 +82,6 @@ fun LandscapePlayer(
             playbackState = playbackState,
             positionMsFlow = positionMsFlow,
             settings = settings,
-            djLiveState = djLiveState,
             isLiked = isLiked,
             dismissDragModifier = dismissDragModifier,
             isWideHero = true,
@@ -111,14 +104,10 @@ fun LandscapePlayer(
             onTogglePlayPause = onTogglePlayPause,
             onSkipNext = onSkipNext,
             onToggleLyrics = { onSelectPane(false) },
-            onToggleDj = onToggleDj,
             onToggleShuffle = onToggleShuffle,
             onCycleRepeat = onCycleRepeat,
             onAddToPlaylist = onAddToPlaylist,
             onToggleQueue = { onSelectPane(true) },
-            onOpenVoiceDj = onOpenVoiceDj,
-            onSwitchDjVibe = onSwitchDjVibe,
-            onStopDjLive = onStopDjLive,
             onRetry = onRetry,
             coverGradient = coverGradient,
             isPortraitFullBleed = false,

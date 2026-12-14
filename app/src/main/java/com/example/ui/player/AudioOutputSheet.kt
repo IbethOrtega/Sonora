@@ -50,10 +50,7 @@ import androidx.compose.ui.unit.dp
 import com.example.model.AudioOutputRoute
 import com.example.model.SonoraSettings
 import com.example.ui.theme.LocalSonoraAccent
-import com.example.ui.theme.SonoraSurface
-import com.example.ui.theme.SonoraSurfaceElevated
-import com.example.ui.theme.SonoraTextPrimary
-import com.example.ui.theme.SonoraTextSecondary
+import com.example.ui.theme.LocalSonoraPalette
 
 private data class DetectedOutputRoute(
     val label: String,
@@ -78,6 +75,7 @@ fun AudioOutputSheet(
 ) {
     val context = LocalContext.current
     val accent = LocalSonoraAccent.current
+    val palette = LocalSonoraPalette.current
     val haptics = rememberPlayerHaptics()
     val routes = remember(activeAudioRoute, context) { detectOutputRoutes(context) }
 
@@ -100,7 +98,7 @@ fun AudioOutputSheet(
                     Text(
                         text = "Salida de audio",
                         style = MaterialTheme.typography.headlineMedium,
-                        color = SonoraTextPrimary
+                        color = palette.textPrimary
                     )
                     Text(
                         text = activeAudioRoute.label.ifBlank { "Dispositivo activo" },
@@ -134,10 +132,10 @@ fun AudioOutputSheet(
                         (!routes.any { it.isExternal } && idx == 0)
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = if (highlighted) accent.copy(alpha = 0.14f) else SonoraSurface,
+                        color = if (highlighted) accent.copy(alpha = 0.14f) else palette.surface,
                         border = BorderStroke(
                             0.7.dp,
-                            if (highlighted) accent.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.10f)
+                            if (highlighted) accent.copy(alpha = 0.55f) else palette.hairline
                         ),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -151,21 +149,21 @@ fun AudioOutputSheet(
                             Icon(
                                 imageVector = route.icon,
                                 contentDescription = route.label,
-                                tint = if (highlighted) accent else SonoraTextSecondary,
+                                tint = if (highlighted) accent else palette.textSecondary,
                                 modifier = Modifier.size(22.dp)
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = route.label,
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = SonoraTextPrimary,
+                                    color = palette.textPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = route.subtitle,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = SonoraTextSecondary
+                                    color = palette.textSecondary
                                 )
                             }
                             if (highlighted) {
@@ -183,8 +181,8 @@ fun AudioOutputSheet(
 
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = SonoraSurface,
-                border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.10f)),
+                color = palette.surface,
+                border = BorderStroke(0.7.dp, palette.hairline),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -202,8 +200,8 @@ fun AudioOutputSheet(
                         ) {
                             Icon(Icons.Rounded.SurroundSound, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
                             Column {
-                                Text("Dolby Atmos", style = MaterialTheme.typography.titleSmall, color = SonoraTextPrimary)
-                                Text("Amplitud dinámica y subgraves", style = MaterialTheme.typography.bodySmall, color = SonoraTextSecondary)
+                                Text("Dolby Atmos", style = MaterialTheme.typography.titleSmall, color = palette.textPrimary)
+                                Text("Amplitud dinámica y subgraves", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
                             }
                         }
                         Switch(
@@ -226,8 +224,8 @@ fun AudioOutputSheet(
                         ) {
                             Icon(Icons.Rounded.Headphones, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
                             Column {
-                                Text("Audio Espacial 360°", style = MaterialTheme.typography.titleSmall, color = SonoraTextPrimary)
-                                Text("Escenario amplio para audífonos", style = MaterialTheme.typography.bodySmall, color = SonoraTextSecondary)
+                                Text("Audio Espacial 360°", style = MaterialTheme.typography.titleSmall, color = palette.textPrimary)
+                                Text("Escenario amplio para audífonos", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
                             }
                         }
                         Switch(
@@ -247,7 +245,10 @@ fun AudioOutputSheet(
                     onDismiss()
                     onOpenEqualizer()
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = accent),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = palette.buttonAccent,
+                    contentColor = palette.onAccent
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)

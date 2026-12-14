@@ -243,7 +243,7 @@ fun SettingsDiagnosticsPage(
                             Text(
                                 text = "${if (res.success) "OK" else "Error"} (HTTP ${res.httpCode}): ${res.message}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = SonoraTextPrimary,
+                                color = palette.textPrimary,
                                 modifier = Modifier.padding(10.dp)
                             )
                         }
@@ -254,7 +254,7 @@ fun SettingsDiagnosticsPage(
                         Text(
                             text = "Últimos ${trackerDiag.recentPings.size} pings (Logcat: YTHistory)",
                             style = MaterialTheme.typography.labelMedium,
-                            color = SonoraTextPrimary
+                            color = palette.textPrimary
                         )
                         Column(
                             modifier = Modifier
@@ -275,7 +275,7 @@ fun SettingsDiagnosticsPage(
                                     Text(
                                         text = "${timeFmt.format(Date(ping.timestampMs))} · ${ping.pingType.label} · ${ping.trackTitle.ifBlank { ping.videoId }}",
                                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                                        color = SonoraTextSecondary,
+                                        color = palette.textSecondary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f)
@@ -315,17 +315,17 @@ fun SettingsDiagnosticsPage(
                             Text(
                                 text = "Motor de transiciones (Logcat: Transition)",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = SonoraTextPrimary
+                                color = palette.textPrimary
                             )
                             Text(
                                 text = "Sesión única · Offload desactivado · PCM 16-bit (sin Float)",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = SonoraTextSecondary
+                                color = palette.textSecondary
                             )
                         }
                     }
 
-                    HorizontalDivider(color = SettingsDividerColor)
+                    HorizontalDivider(color = palette.hairline)
                     DiagnosticKvRow(
                         "AudioSessionId actual",
                         liveAudioTelemetry.audioSessionId.takeIf { it > 0 }?.toString() ?: "--"
@@ -340,7 +340,7 @@ fun SettingsDiagnosticsPage(
                         Text(
                             text = "Reproduce o cambia de canción para registrar aquí las últimas 20 transiciones.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = SonoraTextTertiary
+                            color = palette.textTertiary
                         )
                     } else {
                         Column(
@@ -365,31 +365,31 @@ fun SettingsDiagnosticsPage(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(Color.Black.copy(alpha = 0.35f))
+                                        .background(palette.elevated)
                                         .padding(10.dp),
                                     verticalArrangement = Arrangement.spacedBy(3.dp)
                                 ) {
                                     Text(
                                         text = "${timeFmt.format(Date(entry.timestampMs))} · ${entry.reason} · ${entry.trackTitle}",
                                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                        color = if (hasIssue) Color(0xFFFFB300) else SonoraTextPrimary,
+                                        color = if (hasIssue) Color(0xFFFFB300) else palette.textPrimary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         text = "Salida: ${entry.outputCodec} ($outRate) → Nueva: ${entry.incomingCodec} ($inRate)",
                                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                                        color = SonoraTextSecondary
+                                        color = palette.textSecondary
                                     )
                                     Text(
                                         text = "Sesión #${entry.audioSessionId} · Cambió: ${if (entry.audioSessionChanged) "SÍ" else "NO"} · Efectos recreados: ${if (entry.effectsRecreated) "SÍ" else "NO"}",
                                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                                        color = if (entry.audioSessionChanged || entry.effectsRecreated) Color(0xFFFFB300) else SonoraTextSecondary
+                                        color = if (entry.audioSessionChanged || entry.effectsRecreated) Color(0xFFFFB300) else palette.textSecondary
                                     )
                                     Text(
                                         text = "skipSilence: $skipLabel · Vel ${"%.2fx".format(entry.playbackSpeed)} · Tono ${"%.2fx".format(entry.playbackPitch)}",
                                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                                        color = SonoraTextSecondary
+                                        color = palette.textSecondary
                                     )
                                     if (entry.underrunCount > 0 || !entry.sinkErrorDetail.isNullOrBlank()) {
                                         val errParts = buildList {
@@ -431,12 +431,12 @@ fun SettingsDiagnosticsPage(
                             Text(
                                 text = "Probar portada animada",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = SonoraTextPrimary
+                                color = palette.textPrimary
                             )
                             Text(
                                 text = "Consulta Apple Music web, puntuación de candidatos, albumId y claves editorialVideo.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = SonoraTextSecondary
+                                color = palette.textSecondary
                             )
                         }
                     }
@@ -449,8 +449,10 @@ fun SettingsDiagnosticsPage(
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = accent,
                             unfocusedBorderColor = palette.hairline,
-                            focusedTextColor = SonoraTextPrimary,
-                            unfocusedTextColor = SonoraTextPrimary
+                            focusedTextColor = palette.textPrimary,
+                            unfocusedTextColor = palette.textPrimary,
+                            focusedLabelColor = accent,
+                            unfocusedLabelColor = palette.textSecondary
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -464,9 +466,11 @@ fun SettingsDiagnosticsPage(
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = accent,
-                            unfocusedBorderColor = Color.White.copy(alpha = 0.22f),
-                            focusedTextColor = SonoraTextPrimary,
-                            unfocusedTextColor = SonoraTextPrimary
+                            unfocusedBorderColor = palette.hairline,
+                            focusedTextColor = palette.textPrimary,
+                            unfocusedTextColor = palette.textPrimary,
+                            focusedLabelColor = accent,
+                            unfocusedLabelColor = palette.textSecondary
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -480,9 +484,11 @@ fun SettingsDiagnosticsPage(
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = accent,
-                            unfocusedBorderColor = Color.White.copy(alpha = 0.22f),
-                            focusedTextColor = SonoraTextPrimary,
-                            unfocusedTextColor = SonoraTextPrimary
+                            unfocusedBorderColor = palette.hairline,
+                            focusedTextColor = palette.textPrimary,
+                            unfocusedTextColor = palette.textPrimary,
+                            focusedLabelColor = accent,
+                            unfocusedLabelColor = palette.textSecondary
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -561,11 +567,11 @@ fun SettingsDiagnosticsPage(
                             Text(
                                 text = "Motivo: ${currentReport.failureReason}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = SonoraTextSecondary
+                                color = palette.textSecondary
                             )
                         }
 
-                        HorizontalDivider(color = SettingsDividerColor)
+                        HorizontalDivider(color = palette.hairline)
 
                         DiagnosticKvRow("Token Apple", currentReport.tokenStatus)
                         DiagnosticKvRow("Expira", expLabel)
@@ -582,13 +588,13 @@ fun SettingsDiagnosticsPage(
                             Text(
                                 text = "URLs detectadas",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = SonoraTextPrimary
+                                color = palette.textPrimary
                             )
                             currentReport.sanitizedUrls.forEach { url ->
                                 Text(
                                     text = url,
                                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                                    color = SonoraTextSecondary
+                                    color = palette.textSecondary
                                 )
                             }
                         }
@@ -598,7 +604,7 @@ fun SettingsDiagnosticsPage(
                             Text(
                                 text = "Candidatos (${currentReport.candidates.size})",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = SonoraTextPrimary
+                                color = palette.textPrimary
                             )
                             currentReport.candidates.forEachIndexed { idx, cand ->
                                 val scoreStr = if (cand.score == Int.MIN_VALUE) "DESCARTADO" else "pts ${cand.score}"
@@ -613,12 +619,12 @@ fun SettingsDiagnosticsPage(
                                     Text(
                                         text = "${idx + 1}. ${cand.title} — ${cand.artist}",
                                         style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                        color = SonoraTextPrimary
+                                        color = palette.textPrimary
                                     )
                                     Text(
                                         text = "${cand.album ?: "Sin álbum"} · albumId=${cand.appleAlbumId ?: "-"} · $scoreStr$reasonStr",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = SonoraTextSecondary
+                                        color = palette.textSecondary
                                     )
                                 }
                             }
@@ -629,13 +635,13 @@ fun SettingsDiagnosticsPage(
                             Text(
                                 text = "Registro (Logcat tag: Canvas)",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = SonoraTextPrimary
+                                color = palette.textPrimary
                             )
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(Color.Black.copy(alpha = 0.35f))
+                                    .background(palette.elevated)
                                     .padding(10.dp),
                                 verticalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
@@ -643,7 +649,7 @@ fun SettingsDiagnosticsPage(
                                     Text(
                                         text = "• $step",
                                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                                        color = SonoraTextSecondary
+                                        color = palette.textSecondary
                                     )
                                 }
                             }

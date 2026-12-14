@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -9,9 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,36 +30,28 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
-import androidx.compose.material.icons.automirrored.rounded.RotateRight
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.BlurOn
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lyrics
-import androidx.compose.material.icons.rounded.MotionPhotosAuto
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SpatialAudio
 import androidx.compose.material.icons.rounded.SurroundSound
 import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.material.icons.rounded.Waves
-import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -76,48 +65,31 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.asComposeRenderEffect
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.BuildConfig
-import com.example.R
 import com.example.ui.components.GlassCard
 import com.example.ui.components.sonoraLiquidGlassSurface
-import com.example.ui.player.PlayerStylePreference
-import com.example.ui.player.TurntablePreferencesStore
-import com.example.ui.player.createTurntableBlurRenderEffect
-import com.example.ui.player.turntableBackdropBlurDp
+import com.example.ui.screens.settings.*
 import com.example.ui.theme.LocalSonoraAccent
 import com.example.ui.theme.LocalSonoraPalette
 import com.example.ui.theme.SonoraSuccess
-import com.example.ui.theme.SonoraTextPrimary
-import com.example.ui.theme.SonoraTextSecondary
-import com.example.ui.theme.SonoraTextTertiary
 import com.example.ui.viewmodel.SonoraViewModel
 import com.example.ui.viewmodel.UpdateCheckUiState
 import kotlinx.coroutines.delay
-import kotlin.math.roundToInt
 
 private enum class SettingsPage(val title: String, val subtitle: String) {
     ROOT("Ajustes", "Cuenta, audio, apariencia y biblioteca"),
     AUDIO_QUALITY("Reproducción y sonido", "Dolby Atmos, Audio Espacial, AutoMix y ecualizador"),
-    DJ_SONY("DJ Sony", "Locutor de mezclas y voz local de respaldo"),
-    APPEARANCE("Apariencia e ícono", "Paleta, ícono de app y cristal líquido"),
+    APPEARANCE("Apariencia e ícono", "Tema, paleta, ícono de app y cristal líquido"),
     LYRICS("Letras sincronizadas", "Desfase por canción y recarga de proveedores"),
     STORAGE_BACKUP("Descargas y respaldo", "Almacenamiento sin conexión, copias JSON y caché"),
     INTEGRATIONS("Scrobbling y Discord", "ListenBrainz, Last.fm y Discord Rich Presence"),
@@ -141,7 +113,8 @@ fun SettingsScreen(
     bottomContentPadding: Dp,
     onBack: () -> Unit,
     onOpenAuth: () -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    onOpenStats: () -> Unit = {}
 ) {
     val settings by viewModel.settings.collectAsState()
     val accountSession by viewModel.accountSession.collectAsState()
@@ -151,8 +124,6 @@ fun SettingsScreen(
     val downloadedTracks by viewModel.downloadedTracks.collectAsState()
     val updateCheckState by viewModel.updateCheckState.collectAsState()
     val updatePrefs by viewModel.updatePrefs.collectAsState()
-    val djLiveState by viewModel.djLiveState.collectAsState()
-    val availableDeviceSpanishVoices by viewModel.availableDeviceSpanishVoices.collectAsState()
     val playbackState by viewModel.playbackState.collectAsState()
     val accent = LocalSonoraAccent.current
     val palette = LocalSonoraPalette.current
@@ -231,13 +202,13 @@ fun SettingsScreen(
                 tag = "search_item_audio"
             ),
             SettingsSearchEntry(
-                title = "DJ Sony",
-                subtitle = "Voz de locutor Gemini y respaldo local del teléfono",
-                keywords = "dj sony voz locutor gemini tts telefono",
-                icon = Icons.Rounded.RecordVoiceOver,
-                tileColor = Color(0xFFFF9500),
-                targetPage = SettingsPage.DJ_SONY,
-                tag = "search_item_dj"
+                title = "Estadísticas de escucha",
+                subtitle = "Top canciones, artistas, álbumes y actividad semanal",
+                keywords = "estadisticas stats top artistas canciones albumes minutos racha",
+                icon = Icons.Rounded.BarChart,
+                tileColor = Color(0xFF30D158),
+                targetPage = SettingsPage.ROOT,
+                tag = "search_item_stats"
             ),
             SettingsSearchEntry(
                 title = "Color de acento y espectro libre",
@@ -367,7 +338,7 @@ fun SettingsScreen(
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Volver",
-                    tint = SonoraTextPrimary
+                    tint = palette.textPrimary
                 )
             }
             Spacer(Modifier.width(10.dp))
@@ -375,14 +346,14 @@ fun SettingsScreen(
                 Text(
                     text = currentPage.title,
                     style = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.Bold),
-                    color = SonoraTextPrimary,
+                    color = palette.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = currentPage.subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = SonoraTextSecondary,
+                    color = palette.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -401,7 +372,7 @@ fun SettingsScreen(
                 Text(
                     text = statusBanner.orEmpty(),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = SonoraTextPrimary,
+                    color = palette.textPrimary,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                 )
             }
@@ -446,7 +417,7 @@ fun SettingsScreen(
                                     Icon(
                                         imageVector = Icons.Rounded.Search,
                                         contentDescription = null,
-                                        tint = SonoraTextSecondary,
+                                        tint = palette.textSecondary,
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(Modifier.width(10.dp))
@@ -455,14 +426,14 @@ fun SettingsScreen(
                                             Text(
                                                 text = "Buscar ajustes...",
                                                 style = MaterialTheme.typography.bodyMedium,
-                                                color = SonoraTextSecondary
+                                                color = palette.textSecondary
                                             )
                                         }
                                         BasicTextField(
                                             value = searchQuery,
                                             onValueChange = { searchQuery = it },
                                             singleLine = true,
-                                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = SonoraTextPrimary),
+                                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = palette.textPrimary),
                                             cursorBrush = SolidColor(accent),
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -473,7 +444,7 @@ fun SettingsScreen(
                                         Icon(
                                             imageVector = Icons.Rounded.Close,
                                             contentDescription = "Limpiar búsqueda",
-                                            tint = SonoraTextSecondary,
+                                            tint = palette.textSecondary,
                                             modifier = Modifier
                                                 .size(18.dp)
                                                 .clickable { searchQuery = "" }
@@ -498,7 +469,7 @@ fun SettingsScreen(
                                         Text(
                                             text = "No se encontraron ajustes para «$searchQuery»",
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = SonoraTextSecondary,
+                                            color = palette.textSecondary,
                                             modifier = Modifier.padding(16.dp)
                                         )
                                     }
@@ -521,7 +492,11 @@ fun SettingsScreen(
                                                     tag = entry.tag,
                                                     onClick = {
                                                         searchQuery = ""
-                                                        currentPage = entry.targetPage
+                                                        if (entry.tag == "search_item_stats") {
+                                                            onOpenStats()
+                                                        } else {
+                                                            currentPage = entry.targetPage
+                                                        }
                                                     }
                                                 )
                                                 if (idx < filteredSearch.lastIndex) SettingsHairlineDivider(58.dp)
@@ -565,7 +540,7 @@ fun SettingsScreen(
                                                     Icon(
                                                         imageVector = Icons.Rounded.AccountCircle,
                                                         contentDescription = null,
-                                                        tint = if (accountSession != null) SonoraSuccess else SonoraTextPrimary,
+                                                        tint = if (accountSession != null) SonoraSuccess else palette.textPrimary,
                                                         modifier = Modifier.size(30.dp)
                                                     )
                                                 }
@@ -575,7 +550,7 @@ fun SettingsScreen(
                                                 Text(
                                                     text = accountSession?.accountName ?: "Sin cuenta conectada",
                                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                                    color = SonoraTextPrimary,
+                                                    color = palette.textPrimary,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
@@ -587,7 +562,7 @@ fun SettingsScreen(
                                                         "Conecta tu cuenta para sincronizar historial y playlists"
                                                     },
                                                     style = MaterialTheme.typography.bodySmall,
-                                                    color = SonoraTextSecondary
+                                                    color = palette.textSecondary
                                                 )
                                             }
                                         }
@@ -596,7 +571,10 @@ fun SettingsScreen(
                                         if (accountSession == null) {
                                             Button(
                                                 onClick = onOpenAuth,
-                                                colors = ButtonDefaults.buttonColors(containerColor = accent),
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = palette.buttonAccent,
+                                                    contentColor = palette.onAccent
+                                                ),
                                                 shape = RoundedCornerShape(14.dp),
                                                 modifier = Modifier
                                                     .fillMaxWidth()
@@ -613,29 +591,29 @@ fun SettingsScreen(
                                                         statusBanner = "Sincronizando historial y biblioteca..."
                                                     },
                                                     enabled = !isSyncingYt,
-                                                    border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.16f)),
+                                                    border = BorderStroke(0.5.dp, palette.hairline),
                                                     shape = RoundedCornerShape(14.dp),
                                                     modifier = Modifier
                                                         .weight(1f)
                                                         .height(46.dp)
                                                         .testTag("settings_sync_button")
                                                 ) {
-                                                    Icon(Icons.Rounded.Sync, contentDescription = null, tint = SonoraTextPrimary, modifier = Modifier.size(18.dp))
+                                                    Icon(Icons.Rounded.Sync, contentDescription = null, tint = palette.textPrimary, modifier = Modifier.size(18.dp))
                                                     Spacer(Modifier.width(6.dp))
-                                                    Text(if (isSyncingYt) "Sincronizando..." else "Sincronizar", color = SonoraTextPrimary)
+                                                    Text(if (isSyncingYt) "Sincronizando..." else "Sincronizar", color = palette.textPrimary)
                                                 }
                                                 OutlinedButton(
                                                     onClick = onSignOut,
-                                                    border = BorderStroke(0.5.dp, accent.copy(alpha = 0.5f)),
+                                                    border = BorderStroke(0.5.dp, palette.accentOnSurface.copy(alpha = 0.5f)),
                                                     shape = RoundedCornerShape(14.dp),
                                                     modifier = Modifier
                                                         .weight(1f)
                                                         .height(46.dp)
                                                         .testTag("settings_signout_button")
                                                 ) {
-                                                    Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+                                                    Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, tint = palette.accentOnSurface, modifier = Modifier.size(18.dp))
                                                     Spacer(Modifier.width(6.dp))
-                                                    Text("Desconectar", color = accent)
+                                                    Text("Desconectar", color = palette.accentOnSurface)
                                                 }
                                             }
                                             Spacer(Modifier.height(10.dp))
@@ -684,16 +662,6 @@ fun SettingsScreen(
                                         )
                                         SettingsHairlineDivider(58.dp)
                                         SettingsSubmenuRow(
-                                            icon = Icons.Rounded.RecordVoiceOver,
-                                            tileColor = Color(0xFFFF9500),
-                                            title = "DJ Sony",
-                                            valueText = settings.djVoiceName,
-                                            accent = accent,
-                                            tag = "settings_submenu_dj",
-                                            onClick = { currentPage = SettingsPage.DJ_SONY }
-                                        )
-                                        SettingsHairlineDivider(58.dp)
-                                        SettingsSubmenuRow(
                                             icon = Icons.Rounded.Palette,
                                             tileColor = Color(0xFFAF52DE),
                                             title = "Apariencia e ícono",
@@ -731,6 +699,15 @@ fun SettingsScreen(
                                             accent = accent,
                                             tag = "settings_submenu_integrations",
                                             onClick = { currentPage = SettingsPage.INTEGRATIONS }
+                                        )
+                                        SettingsHairlineDivider(58.dp)
+                                        SettingsActionRow(
+                                            icon = Icons.Rounded.BarChart,
+                                            tileColor = Color(0xFF30D158),
+                                            title = "Estadísticas de escucha",
+                                            subtitle = "Top canciones, artistas y tiempo total",
+                                            tag = "settings_action_stats",
+                                            onClick = onOpenStats
                                         )
                                         SettingsHairlineDivider(58.dp)
                                         SettingsSubmenuRow(
@@ -816,15 +793,6 @@ fun SettingsScreen(
                     onStatusBanner = { statusBanner = it }
                 )
 
-                SettingsPage.DJ_SONY -> SettingsDjSonyPage(
-                    viewModel = viewModel,
-                    settings = settings,
-                    djLiveState = djLiveState,
-                    availableDeviceSpanishVoices = availableDeviceSpanishVoices,
-                    accent = accent,
-                    bottomContentPadding = bottomContentPadding
-                )
-
                 SettingsPage.APPEARANCE -> SettingsAppearancePage(
                     viewModel = viewModel,
                     settings = settings,
@@ -873,252 +841,6 @@ fun SettingsScreen(
                     accent = accent,
                     bottomContentPadding = bottomContentPadding,
                     onStatusBanner = { statusBanner = it }
-                )
-            }
-        }
-    }
-}
-
-@Composable
-internal fun TurntablePlayerSettingsCard(accent: Color) {
-    val context = LocalContext.current
-    val density = LocalDensity.current
-    val turntableSettings by TurntablePreferencesStore.observe(context).collectAsStateWithLifecycle()
-
-    Spacer(Modifier.height(18.dp))
-    SettingsSectionTitle("Estilo del reproductor")
-    GlassCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .testTag("turntable_settings_card"),
-        shape = RoundedCornerShape(20.dp),
-        borderWidth = 0.dp
-    ) {
-        Column {
-            PlayerStylePreference.entries.forEachIndexed { idx, style ->
-                SettingsRadioOptionRow(
-                    title = style.label,
-                    subtitle = style.description,
-                    selected = turntableSettings.playerStyle == style,
-                    accent = accent,
-                    tag = "player_style_${style.name}",
-                    onClick = { TurntablePreferencesStore.setPlayerStyle(context, style) }
-                )
-                if (idx < PlayerStylePreference.entries.lastIndex) SettingsHairlineDivider()
-            }
-
-            if (turntableSettings.playerStyle == PlayerStylePreference.TURNTABLE) {
-                SettingsHairlineDivider()
-
-                // Live adjustable blur slider (0..100%, default 20%; blur = value * 0.4 dp)
-                val blurPercent = turntableSettings.backdropBlurPercent
-                val blurDp = turntableBackdropBlurDp(blurPercent)
-                val blurPx = with(density) { blurDp.dp.toPx() }
-                val blurEffect = remember(blurPercent, blurPx) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        createTurntableBlurRenderEffect(blurPercent, blurPx)?.asComposeRenderEffect()
-                    } else null
-                }
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0xFF5E5CE6)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.BlurOn,
-                                contentDescription = "Desenfoque del fondo",
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Desenfoque del fondo",
-                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                                color = SonoraTextPrimary
-                            )
-                            Text(
-                                text = if (blurPercent == 0) {
-                                    "0% · Imagen nítida sin desenfoque"
-                                } else {
-                                    "$blurPercent% · ${"%.1f".format(blurDp)} dp"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = SonoraTextSecondary
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.height(12.dp))
-
-                    // Live backdrop blur preview
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(104.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color(0xFF0E1320))
-                            .border(0.5.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(16.dp))
-                            .testTag("turntable_blur_live_preview"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    val scale = if (blurPercent > 0) 1.0f + (blurPercent / 100f) * 0.14f else 1.0f
-                                    scaleX = scale
-                                    scaleY = scale
-                                    renderEffect = blurEffect
-                                }
-                        ) {
-                            Image(
-                                painter = painterResource(R.drawable.img_album_fallback),
-                                contentDescription = "Vista previa de desenfoque del fondo",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(
-                                        Brush.linearGradient(
-                                            listOf(
-                                                accent.copy(alpha = 0.35f),
-                                                Color.Transparent,
-                                                Color(0xFF5E5CE6).copy(alpha = 0.30f)
-                                            )
-                                        )
-                                    )
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.25f))
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(54.dp)
-                                    .clip(CircleShape)
-                                    .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Image(
-                                    painter = painterResource(R.drawable.img_album_fallback),
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFF0A0A0E))
-                                        .border(0.75.dp, Color.White.copy(alpha = 0.45f), CircleShape)
-                                )
-                            }
-                            Column {
-                                Text(
-                                    text = "Vista previa en vivo",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                    color = Color.White
-                                )
-                                Text(
-                                    text = if (blurPercent == 0) "Fondo nítido (0%)" else "Desenfoque $blurPercent%",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                                    color = Color.White.copy(alpha = 0.78f)
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(Modifier.height(6.dp))
-
-                    Slider(
-                        value = blurPercent.toFloat(),
-                        onValueChange = { value ->
-                            TurntablePreferencesStore.setBackdropBlurPercent(context, value.roundToInt())
-                        },
-                        valueRange = 0f..100f,
-                        colors = SliderDefaults.colors(
-                            thumbColor = accent,
-                            activeTrackColor = accent,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.22f)
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("slider_turntable_backdrop_blur")
-                    )
-                }
-
-                SettingsHairlineDivider(58.dp)
-                SettingsSwitchRow(
-                    icon = Icons.Rounded.MotionPhotosAuto,
-                    tileColor = Color(0xFFFF375F),
-                    title = "Fondo animado",
-                    subtitle = "Usa una versión suavizada de la portada animada como fondo",
-                    checked = turntableSettings.animatedBackdropEnabled,
-                    tag = "switch_turntable_animated_backdrop",
-                    onCheckedChange = { TurntablePreferencesStore.setAnimatedBackdropEnabled(context, it) }
-                )
-                SettingsHairlineDivider(58.dp)
-                SettingsSwitchRow(
-                    icon = Icons.AutoMirrored.Rounded.RotateRight,
-                    tileColor = Color(0xFFAF52DE),
-                    title = "Girar el disco",
-                    subtitle = "El brillo y los surcos giran suavemente al reproducir mientras la portada queda fija",
-                    checked = turntableSettings.spinVinylOnPlay,
-                    tag = "switch_turntable_spin_vinyl",
-                    onCheckedChange = { TurntablePreferencesStore.setSpinVinylOnPlay(context, it) }
-                )
-                SettingsHairlineDivider(58.dp)
-                SettingsSwitchRow(
-                    icon = Icons.Rounded.GraphicEq,
-                    tileColor = Color(0xFF0A84FF),
-                    title = "Mostrar brazo",
-                    subtitle = "Brazo metálico animado que se apoya sobre el disco al reproducir",
-                    checked = turntableSettings.showTonearm,
-                    tag = "switch_turntable_show_tonearm",
-                    onCheckedChange = { TurntablePreferencesStore.setShowTonearm(context, it) }
-                )
-                SettingsHairlineDivider(58.dp)
-                SettingsSwitchRow(
-                    icon = Icons.Rounded.WaterDrop,
-                    tileColor = Color(0xFF32ADE6),
-                    title = "Cristal líquido en el reproductor",
-                    subtitle = "Controles traslúcidos que refractan el fondo del reproductor",
-                    checked = turntableSettings.liquidGlassInPlayerEnabled,
-                    tag = "switch_turntable_liquid_glass",
-                    onCheckedChange = { TurntablePreferencesStore.setLiquidGlassInPlayerEnabled(context, it) }
-                )
-                SettingsHairlineDivider(58.dp)
-                SettingsSwitchRow(
-                    icon = Icons.Rounded.Waves,
-                    tileColor = Color(0xFF30D158),
-                    title = "Barra de progreso en onda",
-                    subtitle = "Trazo ondulado animado mientras la canción está en reproducción",
-                    checked = turntableSettings.wavyProgressBarEnabled,
-                    tag = "switch_turntable_wavy_progress",
-                    onCheckedChange = { TurntablePreferencesStore.setWavyProgressBarEnabled(context, it) }
                 )
             }
         }

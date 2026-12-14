@@ -812,12 +812,10 @@ fun VolumeRow(
 fun PlayerActionRow(
     shuffleEnabled: Boolean,
     repeatMode: RepeatMode,
-    djLiveActive: Boolean,
     isLyricsOpen: Boolean,
     isQueueOpen: Boolean,
     queueCount: Int,
     onToggleLyrics: () -> Unit,
-    onToggleDj: () -> Unit,
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
     onOpenAudioOutput: () -> Unit,

@@ -23,17 +23,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Radio
-import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,24 +34,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.model.BrowseCard
 import com.example.model.MoodCategory
 import com.example.model.Track
-import com.example.player.DjLiveState
 import com.example.ui.components.GlassCard
 import com.example.ui.components.SonoraArtwork
-import com.example.ui.theme.LocalSonoraAccent
 import com.example.ui.theme.LocalSonoraPalette
-import com.example.ui.theme.SonoraTextPrimary
-import com.example.ui.theme.SonoraTextSecondary
 
 private data class MoodStationPreset(
     val id: String,
@@ -77,22 +63,17 @@ private val DEFAULT_RADIO_MOODS = listOf(
 
 @Composable
 fun RadioScreen(
-    djLiveState: DjLiveState,
     suggestedSongs: List<Track>,
     recentTracks: List<Track>,
     ytPlaylists: List<BrowseCard>,
     moods: List<MoodCategory>,
     bottomContentPadding: Dp,
     scrollToTopTrigger: Int = 0,
-    onStartDjLive: () -> Unit,
-    onOpenVoiceDj: () -> Unit,
-    onStopDjLive: () -> Unit,
     onStartTrackRadio: (Track) -> Unit,
     onOpenPlaylist: (BrowseCard) -> Unit,
     onOpenMood: (MoodCategory) -> Unit,
-    onStartQuickMix: (String) -> Unit
+    onStartQuickMix: (String, String) -> Unit
 ) {
-    val accent = LocalSonoraAccent.current
     val palette = LocalSonoraPalette.current
     val listState = rememberLazyListState()
 
@@ -121,137 +102,15 @@ fun RadioScreen(
                 Text(
                     text = "Radio",
                     style = MaterialTheme.typography.displayLarge,
-                    color = SonoraTextPrimary
+                    color = palette.textPrimary
                 )
                 Text(
-                    text = "Estaciones en vivo, mixes de artistas y radios infinitas",
+                    text = "Estaciones personalizadas, mixes de artistas y radios infinitas",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = SonoraTextSecondary
+                    color = palette.textSecondary
                 )
             }
             Spacer(Modifier.height(18.dp))
-        }
-
-        // DJ Sony Live Station Card
-        item {
-            Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    accent.copy(alpha = 0.42f),
-                                    palette.elevated,
-                                    palette.surface
-                                )
-                            )
-                        )
-                        .clickable {
-                            if (djLiveState.isActive) onOpenVoiceDj() else onStartDjLive()
-                        }
-                        .padding(18.dp)
-                        .testTag("radio_dj_station_card")
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(accent.copy(alpha = 0.28f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = if (djLiveState.isActive) "EN VIVO AHORA" else "ESTACIÓN PERSONAL",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = 0.8.sp
-                                    ),
-                                    color = Color.White.copy(alpha = 0.78f)
-                                )
-                                Text(
-                                    text = "DJ Sony Radio",
-                                    style = MaterialTheme.typography.headlineMedium,
-                                    color = Color.White
-                                )
-                            }
-                        }
-
-                        Text(
-                            text = if (djLiveState.isActive) {
-                                djLiveState.spokenCaption.ifBlank { "Mezclando tu sesión personalizada con comentarios en vivo." }
-                            } else {
-                                "Locución inteligente y transiciones AutoMix adaptadas a tu biblioteca."
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = 0.82f),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Button(
-                                onClick = { if (djLiveState.isActive) onStopDjLive() else onStartDjLive() },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (djLiveState.isActive) Color.White.copy(alpha = 0.22f) else Color.White,
-                                    contentColor = if (djLiveState.isActive) Color.White else Color.Black
-                                ),
-                                shape = RoundedCornerShape(50),
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (djLiveState.isActive) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = if (djLiveState.isActive) "Detener" else "Iniciar estación",
-                                    style = MaterialTheme.typography.labelLarge
-                                )
-                            }
-
-                            Surface(
-                                onClick = onOpenVoiceDj,
-                                shape = RoundedCornerShape(50),
-                                color = Color.White.copy(alpha = 0.14f)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Mic,
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text(
-                                        text = "Pedir vibra",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = Color.White
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(24.dp))
         }
 
         // Personalized artist/track radio stations
@@ -260,7 +119,7 @@ fun RadioScreen(
                 Text(
                     text = "Estaciones para ti",
                     style = MaterialTheme.typography.headlineMedium,
-                    color = SonoraTextPrimary,
+                    color = palette.textPrimary,
                     modifier = Modifier.padding(horizontal = 20.dp)
                 )
                 Spacer(Modifier.height(12.dp))
@@ -287,14 +146,14 @@ fun RadioScreen(
                             Text(
                                 text = "Radio de ${seed.artist.ifBlank { seed.title }}",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = SonoraTextPrimary,
+                                color = palette.textPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = "Basada en ${seed.title}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = SonoraTextSecondary,
+                                color = palette.textSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -310,7 +169,7 @@ fun RadioScreen(
             Text(
                 text = "Estaciones por momento",
                 style = MaterialTheme.typography.headlineMedium,
-                color = SonoraTextPrimary,
+                color = palette.textPrimary,
                 modifier = Modifier.padding(horizontal = 20.dp)
             )
             Spacer(Modifier.height(10.dp))
@@ -338,7 +197,7 @@ fun RadioScreen(
                             title = preset.title,
                             subtitle = preset.subtitle,
                             badgeColor = preset.accentColor,
-                            onClick = { onStartQuickMix(preset.moodQuery) },
+                            onClick = { onStartQuickMix(preset.moodQuery, preset.title) },
                             showDivider = index < DEFAULT_RADIO_MOODS.lastIndex
                         )
                     }
@@ -353,7 +212,7 @@ fun RadioScreen(
                 Text(
                     text = "Mixes y emisoras guardadas",
                     style = MaterialTheme.typography.headlineMedium,
-                    color = SonoraTextPrimary,
+                    color = palette.textPrimary,
                     modifier = Modifier.padding(horizontal = 20.dp)
                 )
                 Spacer(Modifier.height(10.dp))
@@ -383,14 +242,14 @@ fun RadioScreen(
                                 Text(
                                     text = playlist.title,
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = SonoraTextPrimary,
+                                    color = palette.textPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = playlist.subtitle.ifBlank { "Estación de mezcla continua" },
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = SonoraTextSecondary,
+                                    color = palette.textSecondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -398,7 +257,7 @@ fun RadioScreen(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                                 contentDescription = null,
-                                tint = Color.White.copy(alpha = 0.40f),
+                                tint = palette.textTertiary,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -406,7 +265,7 @@ fun RadioScreen(
                             HorizontalDivider(
                                 modifier = Modifier.padding(start = 74.dp, end = 14.dp),
                                 thickness = 0.5.dp,
-                                color = Color.White.copy(alpha = 0.08f)
+                                color = palette.hairline
                             )
                         }
                     }
@@ -424,6 +283,7 @@ private fun RadioListRow(
     onClick: () -> Unit,
     showDivider: Boolean
 ) {
+    val palette = LocalSonoraPalette.current
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -451,14 +311,14 @@ private fun RadioListRow(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = SonoraTextPrimary,
+                    color = palette.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = SonoraTextSecondary,
+                    color = palette.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -466,7 +326,7 @@ private fun RadioListRow(
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = null,
-                tint = Color.White.copy(alpha = 0.40f),
+                tint = palette.textTertiary,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -474,7 +334,7 @@ private fun RadioListRow(
             HorizontalDivider(
                 modifier = Modifier.padding(start = 66.dp, end = 14.dp),
                 thickness = 0.5.dp,
-                color = Color.White.copy(alpha = 0.08f)
+                color = palette.hairline
             )
         }
     }

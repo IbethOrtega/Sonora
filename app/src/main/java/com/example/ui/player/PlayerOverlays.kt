@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,20 +20,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MotionPhotosAuto
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -42,9 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,8 +62,6 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.R
 import com.example.model.Track
-import com.example.player.DjLiveState
-import com.example.player.DjVoiceEngine
 import com.example.player.PlaybackUiState
 import com.example.ui.components.SonoraArtwork
 import com.example.ui.components.formatTimeMs
@@ -243,127 +233,14 @@ fun AnimatedCoverArtwork(
 }
 
 @Composable
-fun DjLivePlayerBanner(
-    djLiveState: DjLiveState,
-    onOpenVoiceDj: () -> Unit,
-    onSwitchVibe: () -> Unit,
-    onStop: () -> Unit
-) {
-    val accent = LocalSonoraAccent.current
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = Color.White.copy(alpha = 0.12f),
-        border = BorderStroke(0.7.dp, accent.copy(alpha = 0.55f)),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp)
-            .testTag("np_dj_banner")
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.AutoAwesome,
-                contentDescription = null,
-                tint = accent,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(Modifier.width(10.dp))
-            var showDetail by remember(djLiveState.aiTechnicalDetail) { mutableStateOf(false) }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = djLiveState.segmentTitle,
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = accent
-                )
-                Text(
-                    text = djLiveState.spokenCaption.ifBlank { djLiveState.currentVibe.subtitle },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.90f),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                val bannerNotice = djLiveState.aiNotice
-                    ?: if (djLiveState.voiceEngine == DjVoiceEngine.DEVICE) {
-                        "Voz del dispositivo"
-                    } else null
-                if (!bannerNotice.isNullOrBlank()) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = bannerNotice,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.65f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        if (!djLiveState.aiTechnicalDetail.isNullOrBlank()) {
-                            Text(
-                                text = if (showDetail) "Ocultar" else "Ver detalle",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = accent,
-                                modifier = Modifier
-                                    .clickable { showDetail = !showDetail }
-                                    .testTag("np_dj_detail_toggle")
-                            )
-                        }
-                    }
-                    if (showDetail && !djLiveState.aiTechnicalDetail.isNullOrBlank()) {
-                        Text(
-                            text = djLiveState.aiTechnicalDetail,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.55f),
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-            IconButton(
-                onClick = onOpenVoiceDj,
-                modifier = Modifier
-                    .size(38.dp)
-                    .testTag("np_dj_banner_voice_button")
-            ) {
-                Icon(Icons.Rounded.Mic, contentDescription = "Hablar con DJ Sony", tint = accent, modifier = Modifier.size(20.dp))
-            }
-            IconButton(
-                onClick = onSwitchVibe,
-                modifier = Modifier
-                    .size(38.dp)
-                    .testTag("np_dj_switch_vibe_button")
-            ) {
-                Icon(Icons.Rounded.SwapHoriz, contentDescription = "Cambiar vibra", tint = Color.White, modifier = Modifier.size(20.dp))
-            }
-            IconButton(
-                onClick = onStop,
-                modifier = Modifier
-                    .size(38.dp)
-                    .testTag("np_dj_stop_button")
-            ) {
-                Icon(Icons.Rounded.Stop, contentDescription = "Detener DJ Sony", tint = accent, modifier = Modifier.size(20.dp))
-            }
-        }
-    }
-}
-
-@Composable
 fun DrivingModeOverlay(
     track: Track,
     playbackState: PlaybackUiState,
     positionMsFlow: StateFlow<Long>,
-    djLiveActive: Boolean,
     onDismiss: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSkipPrevious: () -> Unit,
-    onSkipNext: () -> Unit,
-    onOpenVoiceDj: () -> Unit
+    onSkipNext: () -> Unit
 ) {
     BackHandler { onDismiss() }
     val accent = LocalSonoraAccent.current
@@ -524,28 +401,6 @@ fun DrivingModeOverlay(
                         Box(contentAlignment = Alignment.Center) {
                             Icon(Icons.Rounded.SkipNext, contentDescription = "Siguiente", tint = Color.White, modifier = Modifier.size(40.dp))
                         }
-                    }
-                }
-
-                Surface(
-                    onClick = onOpenVoiceDj,
-                    shape = RoundedCornerShape(50),
-                    color = if (djLiveActive) accent.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.12f),
-                    border = BorderStroke(0.8.dp, accent.copy(alpha = 0.65f)),
-                    modifier = Modifier.fillMaxWidth().height(54.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Rounded.Mic, contentDescription = null, tint = Color.White)
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = if (djLiveActive) "Hablar con DJ Sony" else "Pedir mix a DJ Sony",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = Color.White
-                        )
                     }
                 }
             }

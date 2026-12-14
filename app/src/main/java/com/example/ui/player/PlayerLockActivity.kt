@@ -140,7 +140,12 @@ class PlayerLockActivity : ComponentActivity() {
             SonoraTheme(
                 accentPreset = settings.accentPreset,
                 customAccentHex = settings.customAccentHex,
-                glassStyle = settings.glassStyle
+                customAccentBrightness = settings.customAccentBrightness,
+                themeMode = settings.themeMode,
+                dynamicColorEnabled = settings.dynamicColorEnabled,
+                cardSurfaceStyle = settings.cardSurfaceStyle,
+                glassStyle = settings.glassStyle,
+                performanceMode = settings.performanceMode
             ) {
                 PlayerLockContent(
                     playbackState = playbackState,

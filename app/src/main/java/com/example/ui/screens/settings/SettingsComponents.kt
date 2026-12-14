@@ -144,6 +144,7 @@ fun SettingsSubmenuRow(
     tag: String,
     onClick: () -> Unit
 ) {
+    val palette = LocalSonoraPalette.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -163,7 +164,7 @@ fun SettingsSubmenuRow(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                    color = SonoraTextPrimary,
+                    color = palette.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -175,7 +176,7 @@ fun SettingsSubmenuRow(
                         Text(
                             text = badgeText,
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = accent,
+                            color = palette.accentOnSurface,
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                         )
                     }
@@ -186,7 +187,7 @@ fun SettingsSubmenuRow(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = SonoraTextSecondary,
+                    color = palette.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -197,7 +198,7 @@ fun SettingsSubmenuRow(
             Text(
                 text = valueText,
                 style = MaterialTheme.typography.bodyMedium,
-                color = SonoraTextSecondary,
+                color = palette.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -206,7 +207,7 @@ fun SettingsSubmenuRow(
         Icon(
             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
             contentDescription = "Abrir $title",
-            tint = SonoraTextTertiary,
+            tint = palette.textTertiary,
             modifier = Modifier.size(20.dp)
         )
     }
@@ -222,10 +223,11 @@ fun SettingsSwitchRow(
     tag: String,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val palette = LocalSonoraPalette.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .androidx.compose.foundation.layout.heightIn(min = 52.dp)
+            .heightIn(min = 52.dp)
             .clickable { onCheckedChange(!checked) }
             .padding(horizontal = 16.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -236,14 +238,14 @@ fun SettingsSwitchRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                color = SonoraTextPrimary
+                color = palette.textPrimary
             )
             if (!subtitle.isNullOrBlank()) {
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = SonoraTextSecondary
+                    color = palette.textSecondary
                 )
             }
         }
@@ -266,10 +268,11 @@ fun SettingsActionRow(
     tag: String,
     onClick: () -> Unit
 ) {
+    val palette = LocalSonoraPalette.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .androidx.compose.foundation.layout.heightIn(min = 52.dp)
+            .heightIn(min = 52.dp)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .testTag(tag),
@@ -281,14 +284,14 @@ fun SettingsActionRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                color = SonoraTextPrimary
+                color = palette.textPrimary
             )
             if (!subtitle.isNullOrBlank()) {
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = SonoraTextSecondary
+                    color = palette.textSecondary
                 )
             }
         }
@@ -297,14 +300,14 @@ fun SettingsActionRow(
             Text(
                 text = valueText,
                 style = MaterialTheme.typography.bodyMedium,
-                color = SonoraTextSecondary
+                color = palette.textSecondary
             )
         }
         Spacer(Modifier.width(4.dp))
         Icon(
             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
             contentDescription = null,
-            tint = SonoraTextTertiary,
+            tint = palette.textTertiary,
             modifier = Modifier.size(20.dp)
         )
     }
@@ -319,10 +322,11 @@ fun SettingsRadioOptionRow(
     tag: String,
     onClick: () -> Unit
 ) {
+    val palette = LocalSonoraPalette.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .androidx.compose.foundation.layout.heightIn(min = 52.dp)
+            .heightIn(min = 52.dp)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 11.dp)
             .testTag(tag),
@@ -332,14 +336,14 @@ fun SettingsRadioOptionRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                color = SonoraTextPrimary
+                color = palette.textPrimary
             )
             if (!subtitle.isNullOrBlank()) {
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = SonoraTextSecondary
+                    color = palette.textSecondary
                 )
             }
         }
@@ -348,7 +352,7 @@ fun SettingsRadioOptionRow(
             Icon(
                 imageVector = Icons.Rounded.Check,
                 contentDescription = "Seleccionado",
-                tint = accent,
+                tint = palette.accentOnSurface,
                 modifier = Modifier.size(22.dp)
             )
         } else {

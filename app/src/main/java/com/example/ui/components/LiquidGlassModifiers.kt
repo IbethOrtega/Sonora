@@ -33,7 +33,6 @@ import androidx.compose.ui.unit.dp
 import com.example.model.GlassStyle
 import com.example.ui.theme.LocalSonoraGlassStyle
 import com.example.ui.theme.LocalSonoraPalette
-import com.example.ui.theme.SonoraTextPrimary
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -121,7 +120,7 @@ fun Modifier.sonoraLiquidGlassSurface(
             Color.White.copy(alpha = 0.08f)
         )
     )
-    val hairlineBorder = BorderStroke(borderWidth, Color.White.copy(alpha = 0.10f))
+    val hairlineBorder = BorderStroke(borderWidth, palette.hairline)
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && liquidEnabled && !isObsidian && backdrop != null) {
         val effectiveBlur = minOf(blurRadius, LIQUID_GLASS_BLUR_DP)
@@ -156,7 +155,7 @@ fun Modifier.sonoraLiquidGlassSurface(
             shadow = {
                 Shadow(
                     radius = 12.dp,
-                    color = Color.Black.copy(alpha = 0.26f)
+                    color = Color.Black.copy(alpha = if (palette.isDark) 0.26f else 0.12f)
                 )
             },
             onDrawBackdrop = { drawBackdrop ->
@@ -197,6 +196,12 @@ fun Modifier.sonoraLiquidGlassPill(
     val backdrop = LocalSonoraBackdrop.current
     val liquidEnabled = LocalLiquidGlassEnabled.current
     val isObsidian = LocalSonoraGlassStyle.current == GlassStyle.OBSIDIAN
+    val palette = LocalSonoraPalette.current
+    val pillFill = if (palette.isDark) {
+        Color.White.copy(alpha = 0.14f)
+    } else {
+        palette.elevated.copy(alpha = 0.85f)
+    }
     val directionalSheen = Brush.linearGradient(
         colors = listOf(
             Color.White.copy(alpha = 0.16f),
@@ -204,7 +209,7 @@ fun Modifier.sonoraLiquidGlassPill(
             Color.White.copy(alpha = 0.10f)
         )
     )
-    val hairlineBorder = BorderStroke(LIQUID_GLASS_HAIRLINE_WIDTH, Color.White.copy(alpha = 0.10f))
+    val hairlineBorder = BorderStroke(LIQUID_GLASS_HAIRLINE_WIDTH, palette.hairline)
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && liquidEnabled && !isObsidian && backdrop != null) {
         this.drawBackdrop(
@@ -237,14 +242,14 @@ fun Modifier.sonoraLiquidGlassPill(
             },
             shadow = { null },
             onDrawSurface = {
-                drawRect(Color.White.copy(alpha = 0.14f))
+                drawRect(pillFill)
             }
         )
             .border(hairlineBorder, shape)
     } else {
         this
             .clip(shape)
-            .background(Color.White.copy(alpha = 0.14f))
+            .background(pillFill)
             .background(directionalSheen)
             .border(hairlineBorder, shape)
     }
@@ -257,12 +262,13 @@ fun SonoraLiquidModalSheet(
     sheetState: SheetState = rememberModalBottomSheetState(),
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val palette = LocalSonoraPalette.current
     val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
         containerColor = Color.Transparent,
-        contentColor = SonoraTextPrimary,
+        contentColor = palette.textPrimary,
         dragHandle = null
     ) {
         CompositionLocalProvider(LocalSonoraBackdrop provides null) {
@@ -288,7 +294,7 @@ fun SonoraLiquidModalSheet(
                             .width(36.dp)
                             .height(4.dp)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.30f))
+                            .background(palette.textTertiary.copy(alpha = 0.55f))
                     )
                 }
                 content()

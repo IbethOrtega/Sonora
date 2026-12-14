@@ -8,7 +8,6 @@ import com.example.model.PlaybackOrigin
 import com.example.model.QueueMoodFilter
 import com.example.model.SonoraSettings
 import com.example.model.Track
-import com.example.player.DjLiveState
 import com.example.player.PlaybackUiState
 import com.example.ui.components.NowPlayingMenuActions
 import com.example.ui.player.NowPlayingScreen
@@ -19,7 +18,6 @@ import kotlinx.coroutines.flow.StateFlow
 fun NowPlayingSheet(
     playbackState: PlaybackUiState,
     settings: SonoraSettings,
-    djLiveState: DjLiveState,
     isLiked: Boolean,
     onCollapse: () -> Unit,
     onTogglePlayPause: () -> Unit,
@@ -34,10 +32,6 @@ fun NowPlayingSheet(
     onMoveQueueItem: (Int, Int) -> Unit,
     onRemoveQueueItem: (Int) -> Unit,
     onToggleAnimatedArtwork: (Boolean) -> Unit,
-    onStartDjLive: () -> Unit,
-    onOpenVoiceDj: () -> Unit,
-    onSwitchDjVibe: () -> Unit,
-    onStopDjLive: () -> Unit,
     onAdjustLyricsOffset: (Long) -> Unit,
     onResetLyricsOffset: () -> Unit,
     onSetEqEnabled: (Boolean) -> Unit,
@@ -85,7 +79,6 @@ fun NowPlayingSheet(
         playbackState = playbackState,
         positionMsFlow = effectivePositionFlow,
         settings = settings,
-        djLiveState = djLiveState,
         isLiked = isLiked,
         onCollapse = onCollapse,
         onTogglePlayPause = onTogglePlayPause,
@@ -101,10 +94,6 @@ fun NowPlayingSheet(
         onRemoveQueueItem = onRemoveQueueItem,
         onClearQueue = onClearQueue,
         onToggleAnimatedArtwork = onToggleAnimatedArtwork,
-        onStartDjLive = onStartDjLive,
-        onOpenVoiceDj = onOpenVoiceDj,
-        onSwitchDjVibe = onSwitchDjVibe,
-        onStopDjLive = onStopDjLive,
         onAdjustLyricsOffset = onAdjustLyricsOffset,
         onResetLyricsOffset = onResetLyricsOffset,
         onSetEqEnabled = onSetEqEnabled,

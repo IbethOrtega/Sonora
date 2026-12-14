@@ -1,10 +1,7 @@
 package com.example
 
 import android.app.Application
-import com.example.data.ai.AiDjIntentRepository
-import com.example.data.ai.DjVoiceSynthesizer
-import com.example.data.ai.FirebaseAiDjIntentRepository
-import com.example.data.ai.FirebaseAiVoiceSynthesizer
+import com.example.data.local.HomeFeedCacheStore
 import com.example.data.local.LocalMusicRepository
 import com.example.data.local.SonoraDatabase
 import com.example.data.local.SonoraPreferences
@@ -20,7 +17,6 @@ import com.example.data.network.YouTubeMusicClient
 import com.example.data.repository.BackupManager
 import com.example.data.repository.MusicRepository
 import com.example.data.repository.OfflineDownloadManager
-import com.example.player.DjLiveController
 import com.example.player.PlayerController
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -114,6 +110,10 @@ class SonoraApplication : Application() {
         )
     }
 
+    val homeFeedCacheStore: HomeFeedCacheStore by lazy {
+        HomeFeedCacheStore(applicationContext)
+    }
+
     val playerController: PlayerController by lazy {
         PlayerController(
             context = applicationContext,
@@ -124,25 +124,6 @@ class SonoraApplication : Application() {
             localMusicRepository = localMusicRepository,
             integrationsManager = integrationsManager,
             playbackTracker = playbackTracker
-        )
-    }
-
-    val aiDjIntentRepository: AiDjIntentRepository by lazy {
-        FirebaseAiDjIntentRepository(applicationContext)
-    }
-
-    val djVoiceSynthesizer: DjVoiceSynthesizer by lazy {
-        FirebaseAiVoiceSynthesizer(applicationContext)
-    }
-
-    val djLiveController: DjLiveController by lazy {
-        DjLiveController(
-            context = applicationContext,
-            repository = repository,
-            playerController = playerController,
-            aiDjIntentRepository = aiDjIntentRepository,
-            djVoiceSynthesizer = djVoiceSynthesizer,
-            preferences = preferences
         )
     }
 

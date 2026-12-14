@@ -39,12 +39,11 @@ import androidx.compose.ui.unit.sp
 import com.example.model.CanvasArtwork
 import com.example.model.SonoraSettings
 import com.example.model.Track
-import com.example.player.DjLiveState
 import com.example.player.PlaybackUiState
 import com.example.ui.components.GlassCard
 import com.example.ui.theme.CoverGradientSpec
 import com.example.ui.theme.LocalSonoraAccent
-import com.example.ui.theme.SonoraTextPrimary
+import com.example.ui.theme.LocalSonoraPalette
 import kotlinx.coroutines.flow.StateFlow
 
 @Composable
@@ -53,7 +52,6 @@ internal fun PlayerPrimaryColumn(
     playbackState: PlaybackUiState,
     positionMsFlow: StateFlow<Long>,
     settings: SonoraSettings,
-    djLiveState: DjLiveState,
     isLiked: Boolean,
     dismissDragModifier: Modifier,
     isWideHero: Boolean,
@@ -76,14 +74,10 @@ internal fun PlayerPrimaryColumn(
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
     onToggleLyrics: () -> Unit,
-    onToggleDj: () -> Unit,
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
     onAddToPlaylist: () -> Unit,
     onToggleQueue: () -> Unit,
-    onOpenVoiceDj: () -> Unit,
-    onSwitchDjVibe: () -> Unit,
-    onStopDjLive: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     coverGradient: CoverGradientSpec? = null,
@@ -140,15 +134,6 @@ internal fun PlayerPrimaryColumn(
                     }
                 }
             }
-        }
-
-        if (djLiveState.isActive) {
-            DjLivePlayerBanner(
-                djLiveState = djLiveState,
-                onOpenVoiceDj = onOpenVoiceDj,
-                onSwitchVibe = onSwitchDjVibe,
-                onStop = onStopDjLive
-            )
         }
 
         if (playbackState.errorMessage != null) {
@@ -278,12 +263,10 @@ internal fun PlayerPrimaryColumn(
             PlayerActionRow(
                 shuffleEnabled = playbackState.shuffleEnabled,
                 repeatMode = playbackState.repeatMode,
-                djLiveActive = djLiveState.isActive,
                 isLyricsOpen = isLyricsOpen,
                 isQueueOpen = isQueueOpen,
                 queueCount = playbackState.queue.size,
                 onToggleLyrics = onToggleLyrics,
-                onToggleDj = onToggleDj,
                 onToggleShuffle = onToggleShuffle,
                 onCycleRepeat = onCycleRepeat,
                 onOpenAudioOutput = onOpenAudioOutput,
@@ -305,6 +288,7 @@ internal fun ErrorBannerWithDetail(
 ) {
     var showErrorDetail by remember(errorMessage, errorDetail) { mutableStateOf(false) }
     val hasDetail = !errorDetail.isNullOrBlank()
+    val palette = LocalSonoraPalette.current
     GlassCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -324,7 +308,7 @@ internal fun ErrorBannerWithDetail(
                 Text(
                     text = errorMessage,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = SonoraTextPrimary,
+                    color = palette.textPrimary,
                     modifier = Modifier.weight(1f)
                 )
                 if (hasDetail) {
@@ -336,13 +320,16 @@ internal fun ErrorBannerWithDetail(
                         Text(
                             text = if (showErrorDetail) "Ocultar" else "Ver detalle",
                             style = MaterialTheme.typography.labelMedium,
-                            color = accent
+                            color = palette.accentOnSurface
                         )
                     }
                 }
                 Button(
                     onClick = onRetry,
-                    colors = ButtonDefaults.buttonColors(containerColor = accent),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.buttonAccent,
+                        contentColor = palette.onAccent
+                    ),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                 ) {
                     Text("Reintentar")

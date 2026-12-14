@@ -78,10 +78,7 @@ import com.example.model.CustomMixFragment
 import com.example.model.Track
 import com.example.model.TransitionCurveType
 import com.example.model.resolveTrackDurationMs
-import com.example.ui.theme.LocalSonoraAccent
-import com.example.ui.theme.SonoraTextPrimary
-import com.example.ui.theme.SonoraTextSecondary
-import com.example.ui.theme.SonoraTextTertiary
+import com.example.ui.theme.LocalSonoraPalette
 import com.example.ui.theme.TabularTimerTextStyle
 import com.example.ui.viewmodel.MixerSearchState
 import kotlin.math.roundToInt
@@ -132,8 +129,9 @@ fun UniversalSongMixerSheet(
     ) -> Unit,
     onPlayCustomMix: (List<CustomMixFragment>) -> Unit
 ) {
-    val accent = LocalSonoraAccent.current
-    val incomingAccent = Color(0xFF4EF2B2)
+    val palette = LocalSonoraPalette.current
+    val accent = palette.accentOnSurface
+    val incomingAccent = if (palette.isDark) Color(0xFF4EF2B2) else Color(0xFF0A8F5C)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var trackA by remember(initialTrackA?.videoId) { mutableStateOf(initialTrackA) }
@@ -250,12 +248,12 @@ fun UniversalSongMixerSheet(
                                 Text(
                                     text = "Mezclador de Canciones",
                                     style = MaterialTheme.typography.headlineMedium,
-                                    color = SonoraTextPrimary
+                                    color = palette.textPrimary
                                 )
                                 Text(
                                     text = "Busca 2 temas cualquiera y elige desde qué parte mezclar",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = SonoraTextSecondary
+                                    color = palette.textSecondary
                                 )
                             }
                         }
@@ -263,7 +261,7 @@ fun UniversalSongMixerSheet(
                             onClick = onDismiss,
                             modifier = Modifier.minimumInteractiveComponentSize()
                         ) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Cerrar", tint = SonoraTextSecondary)
+                            Icon(Icons.Rounded.Close, contentDescription = "Cerrar", tint = palette.textSecondary)
                         }
                     }
 
@@ -303,14 +301,14 @@ fun UniversalSongMixerSheet(
                                         Text(
                                             text = selectedA.title,
                                             style = MaterialTheme.typography.titleMedium,
-                                            color = SonoraTextPrimary,
+                                            color = palette.textPrimary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
                                             text = selectedA.artist,
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = SonoraTextSecondary,
+                                            color = palette.textSecondary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -336,7 +334,7 @@ fun UniversalSongMixerSheet(
                                     Text(
                                         text = "Inicia fragmento A",
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = SonoraTextSecondary
+                                        color = palette.textSecondary
                                     )
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -348,7 +346,7 @@ fun UniversalSongMixerSheet(
                                         Text(
                                             text = formatMixerTime(fromStartMs),
                                             style = TabularTimerTextStyle,
-                                            color = Color.White,
+                                            color = palette.textPrimary,
                                             modifier = Modifier.padding(horizontal = 4.dp)
                                         )
                                         TimeNudgeChip("+5s") {
@@ -366,7 +364,7 @@ fun UniversalSongMixerSheet(
                                     colors = SliderDefaults.colors(
                                         thumbColor = accent.copy(alpha = 0.9f),
                                         activeTrackColor = accent.copy(alpha = 0.72f),
-                                        inactiveTrackColor = Color.White.copy(alpha = 0.14f)
+                                        inactiveTrackColor = palette.controlFill
                                     )
                                 )
 
@@ -383,7 +381,7 @@ fun UniversalSongMixerSheet(
                                     Text(
                                         text = "Sale / mezcla hacia B",
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = SonoraTextPrimary
+                                        color = palette.textPrimary
                                     )
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -412,13 +410,13 @@ fun UniversalSongMixerSheet(
                                     colors = SliderDefaults.colors(
                                         thumbColor = accent,
                                         activeTrackColor = accent,
-                                        inactiveTrackColor = Color.White.copy(alpha = 0.16f)
+                                        inactiveTrackColor = palette.controlFill
                                     )
                                 )
                                 Text(
                                     text = "Suena de ${formatMixerTime(fromStartMs)} a ${formatMixerTime(fromExitMs)} • Cruza desde ${formatMixerTime((fromExitMs - overlapSec * 1000L).coerceAtLeast(fromStartMs))}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = SonoraTextSecondary
+                                    color = palette.textSecondary
                                 )
                             }
                         }
@@ -440,13 +438,13 @@ fun UniversalSongMixerSheet(
                                     toEntryMs = 15_000L.coerceAtMost(((oldA?.let { resolveTrackDurationMs(it) } ?: 210_000L) / 3L))
                                 },
                                 shape = RoundedCornerShape(50),
-                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f)),
+                                border = BorderStroke(1.dp, palette.hairline),
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                                 modifier = Modifier.testTag("mixer_swap_tracks_button")
                             ) {
                                 Icon(Icons.Rounded.SwapVert, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Intercambiar A ↔ B", style = MaterialTheme.typography.labelMedium, color = SonoraTextPrimary)
+                                Text("Intercambiar A ↔ B", style = MaterialTheme.typography.labelMedium, color = palette.textPrimary)
                             }
                         }
                     }
@@ -487,14 +485,14 @@ fun UniversalSongMixerSheet(
                                         Text(
                                             text = selectedB.title,
                                             style = MaterialTheme.typography.titleMedium,
-                                            color = SonoraTextPrimary,
+                                            color = palette.textPrimary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
                                             text = selectedB.artist,
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = SonoraTextSecondary,
+                                            color = palette.textSecondary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -516,7 +514,7 @@ fun UniversalSongMixerSheet(
                                     Text(
                                         text = "Entra B desde",
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = SonoraTextPrimary
+                                        color = palette.textPrimary
                                     )
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -545,7 +543,7 @@ fun UniversalSongMixerSheet(
                                     colors = SliderDefaults.colors(
                                         thumbColor = incomingAccent,
                                         activeTrackColor = incomingAccent,
-                                        inactiveTrackColor = Color.White.copy(alpha = 0.16f)
+                                        inactiveTrackColor = palette.controlFill
                                     )
                                 )
                                 Row(
@@ -560,7 +558,9 @@ fun UniversalSongMixerSheet(
                                         label = { Text("Inicio (0:00)") },
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = incomingAccent.copy(alpha = 0.24f),
-                                            selectedLabelColor = Color.White
+                                            selectedLabelColor = palette.textPrimary,
+                                            containerColor = palette.controlFill,
+                                            labelColor = palette.textSecondary
                                         )
                                     )
                                     val chorusPos = (durB * 0.32).roundToLong().coerceAtMost(maxEntryB)
@@ -570,7 +570,9 @@ fun UniversalSongMixerSheet(
                                         label = { Text("Coro (${formatMixerTime(chorusPos)})") },
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = incomingAccent.copy(alpha = 0.24f),
-                                            selectedLabelColor = Color.White
+                                            selectedLabelColor = palette.textPrimary,
+                                            containerColor = palette.controlFill,
+                                            labelColor = palette.textSecondary
                                         )
                                     )
                                     val midPos = (durB * 0.50).roundToLong().coerceAtMost(maxEntryB)
@@ -580,7 +582,9 @@ fun UniversalSongMixerSheet(
                                         label = { Text("Mitad (${formatMixerTime(midPos)})") },
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = incomingAccent.copy(alpha = 0.24f),
-                                            selectedLabelColor = Color.White
+                                            selectedLabelColor = palette.textPrimary,
+                                            containerColor = palette.controlFill,
+                                            labelColor = palette.textSecondary
                                         )
                                     )
                                 }
@@ -602,7 +606,7 @@ fun UniversalSongMixerSheet(
                                 Text(
                                     text = "Duración del cruce",
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = SonoraTextPrimary
+                                    color = palette.textPrimary
                                 )
                                 Text(
                                     text = "${overlapSec} s",
@@ -618,13 +622,13 @@ fun UniversalSongMixerSheet(
                                 colors = SliderDefaults.colors(
                                     thumbColor = accent,
                                     activeTrackColor = accent,
-                                    inactiveTrackColor = Color.White.copy(alpha = 0.16f)
+                                    inactiveTrackColor = palette.controlFill
                                 )
                             )
                             Text(
                                 text = "Estilo de mezcla",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = SonoraTextSecondary
+                                color = palette.textSecondary
                             )
                             Spacer(Modifier.height(8.dp))
                             Row(
@@ -639,10 +643,10 @@ fun UniversalSongMixerSheet(
                                         onClick = { curveType = curve },
                                         label = { Text(curve.label) },
                                         colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = accent.copy(alpha = 0.28f),
-                                            selectedLabelColor = Color.White,
-                                            containerColor = Color.White.copy(alpha = 0.06f),
-                                            labelColor = SonoraTextSecondary
+                                            selectedContainerColor = accent.copy(alpha = 0.24f),
+                                            selectedLabelColor = palette.textPrimary,
+                                            containerColor = palette.controlFill,
+                                            labelColor = palette.textSecondary
                                         )
                                     )
                                 }
@@ -652,7 +656,7 @@ fun UniversalSongMixerSheet(
                                 Spacer(Modifier.height(10.dp))
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
-                                    color = Color.White.copy(alpha = 0.06f),
+                                    color = palette.controlFill,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
@@ -669,7 +673,7 @@ fun UniversalSongMixerSheet(
                                         Text(
                                             text = "A (${formatMixerTime(fromStartMs)}→${formatMixerTime(fromExitMs)}) ✕ ${overlapSec}s ▸ B (desde ${formatMixerTime(toEntryMs)})",
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = SonoraTextPrimary,
+                                            color = palette.textPrimary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -708,15 +712,15 @@ fun UniversalSongMixerSheet(
                                 )
                             },
                             shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(1.dp, if (canMix) accent.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.16f)),
+                            border = BorderStroke(1.dp, if (canMix) accent.copy(alpha = 0.65f) else palette.hairline),
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
                                 .testTag("preview_fragment_mix_button")
                         ) {
-                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = if (canMix) accent else SonoraTextTertiary)
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = if (canMix) accent else palette.textTertiary)
                             Spacer(Modifier.width(4.dp))
-                            Text("Probar cruce", color = if (canMix) SonoraTextPrimary else SonoraTextTertiary)
+                            Text("Probar cruce", color = if (canMix) palette.textPrimary else palette.textTertiary)
                         }
 
                         Button(
@@ -746,8 +750,10 @@ fun UniversalSongMixerSheet(
                             },
                             shape = RoundedCornerShape(16.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = accent,
-                                disabledContainerColor = Color.White.copy(alpha = 0.12f)
+                                containerColor = palette.buttonAccent,
+                                contentColor = palette.onAccent,
+                                disabledContainerColor = palette.controlFill,
+                                disabledContentColor = palette.textTertiary
                             ),
                             modifier = Modifier
                                 .weight(1f)
@@ -773,6 +779,7 @@ private fun EmptyMixerTrackSlotCard(
     tag: String,
     onClick: () -> Unit
 ) {
+    val palette = LocalSonoraPalette.current
     GlassCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -805,13 +812,13 @@ private fun EmptyMixerTrackSlotCard(
                 Text(
                     text = prompt,
                     style = MaterialTheme.typography.titleMedium,
-                    color = SonoraTextPrimary
+                    color = palette.textPrimary
                 )
             }
             Icon(
                 imageVector = Icons.Rounded.Search,
                 contentDescription = "Buscar canción",
-                tint = SonoraTextSecondary
+                tint = palette.textSecondary
             )
         }
     }
@@ -822,16 +829,17 @@ private fun TimeNudgeChip(
     label: String,
     onClick: () -> Unit
 ) {
+    val palette = LocalSonoraPalette.current
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(50),
-        color = Color.White.copy(alpha = 0.09f),
-        border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.18f))
+        color = palette.controlFill,
+        border = BorderStroke(0.7.dp, palette.hairline)
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-            color = SonoraTextPrimary,
+            color = palette.textPrimary,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
         )
     }
@@ -851,7 +859,8 @@ private fun MixerTrackSearchPickerView(
     onBack: () -> Unit,
     onSelectTrack: (Track) -> Unit
 ) {
-    val accent = LocalSonoraAccent.current
+    val palette = LocalSonoraPalette.current
+    val accent = palette.accentOnSurface
     val focusManager = LocalFocusManager.current
     var quickSource by remember {
         mutableStateOf(
@@ -912,19 +921,19 @@ private fun MixerTrackSearchPickerView(
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Volver al mezclador",
-                    tint = SonoraTextPrimary
+                    tint = palette.textPrimary
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = if (slot == MixerSlot.TRACK_A) "Elegir Pista Saliente (A)" else "Elegir Pista Entrante (B)",
                     style = MaterialTheme.typography.titleLarge,
-                    color = SonoraTextPrimary
+                    color = palette.textPrimary
                 )
                 Text(
                     text = "Busca cualquier canción o selecciona de tus listas",
                     style = MaterialTheme.typography.bodySmall,
-                    color = SonoraTextSecondary
+                    color = palette.textSecondary
                 )
             }
         }
@@ -932,7 +941,7 @@ private fun MixerTrackSearchPickerView(
         if (otherSelectedTrack != null) {
             Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = Color(0xFF17171C),
+                color = palette.elevated,
                 border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -949,7 +958,7 @@ private fun MixerTrackSearchPickerView(
                             "Entrará antes de: ${otherSelectedTrack.title}"
                         },
                         style = MaterialTheme.typography.labelMedium,
-                        color = SonoraTextPrimary,
+                        color = palette.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -960,7 +969,7 @@ private fun MixerTrackSearchPickerView(
         OutlinedTextField(
             value = searchState.query,
             onValueChange = onQueryChange,
-            placeholder = { Text("Buscar canción o artista...", color = SonoraTextTertiary) },
+            placeholder = { Text("Buscar canción o artista...", color = palette.textTertiary) },
             leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = accent) },
             trailingIcon = {
                 if (searchState.query.isNotBlank()) {
@@ -968,7 +977,7 @@ private fun MixerTrackSearchPickerView(
                         onClick = { onQueryChange("") },
                         modifier = Modifier.minimumInteractiveComponentSize()
                     ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Limpiar búsqueda", tint = SonoraTextSecondary)
+                        Icon(Icons.Rounded.Close, contentDescription = "Limpiar búsqueda", tint = palette.textSecondary)
                     }
                 }
             },
@@ -982,12 +991,12 @@ private fun MixerTrackSearchPickerView(
                 }
             ),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = Color(0xFF1A1A25),
-                unfocusedContainerColor = Color(0xFF161620),
+                focusedContainerColor = palette.elevated,
+                unfocusedContainerColor = palette.surface,
                 focusedBorderColor = accent,
-                unfocusedBorderColor = Color.White.copy(alpha = 0.16f),
-                focusedTextColor = SonoraTextPrimary,
-                unfocusedTextColor = SonoraTextPrimary
+                unfocusedBorderColor = palette.hairline,
+                focusedTextColor = palette.textPrimary,
+                unfocusedTextColor = palette.textPrimary
             ),
             modifier = Modifier
                 .fillMaxWidth()
@@ -1007,10 +1016,10 @@ private fun MixerTrackSearchPickerView(
                         onClick = { quickSource = source },
                         label = { Text(source.label) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = accent.copy(alpha = 0.28f),
-                            selectedLabelColor = Color.White,
-                            containerColor = Color.White.copy(alpha = 0.06f),
-                            labelColor = SonoraTextSecondary
+                            selectedContainerColor = accent.copy(alpha = 0.24f),
+                            selectedLabelColor = palette.textPrimary,
+                            containerColor = palette.controlFill,
+                            labelColor = palette.textSecondary
                         )
                     )
                 }
@@ -1033,14 +1042,14 @@ private fun MixerTrackSearchPickerView(
             Text(
                 text = errMsg,
                 style = MaterialTheme.typography.bodyMedium,
-                color = SonoraTextSecondary,
+                color = palette.textSecondary,
                 modifier = Modifier.padding(vertical = 12.dp)
             )
         } else if (displayedTracks.isEmpty() && !searchState.isSearching) {
             Text(
                 text = if (q.isBlank()) "Escribe el nombre de cualquier canción arriba para buscarla y seleccionarla." else "Sin resultados todavía. Toca buscar en el teclado.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = SonoraTextSecondary,
+                color = palette.textSecondary,
                 modifier = Modifier.padding(vertical = 12.dp)
             )
         } else {
@@ -1054,7 +1063,7 @@ private fun MixerTrackSearchPickerView(
                     val isAlreadyOther = otherSelectedTrack?.videoId == item.videoId
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = if (isAlreadyOther) accent.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.05f),
+                        color = if (isAlreadyOther) accent.copy(alpha = 0.14f) else palette.controlFill,
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
@@ -1078,14 +1087,14 @@ private fun MixerTrackSearchPickerView(
                                 Text(
                                     text = item.title,
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = SonoraTextPrimary,
+                                    color = palette.textPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = item.artist,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = SonoraTextSecondary,
+                                    color = palette.textSecondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -1094,7 +1103,7 @@ private fun MixerTrackSearchPickerView(
                                 Text(
                                     text = item.durationText,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = SonoraTextTertiary,
+                                    color = palette.textTertiary,
                                     modifier = Modifier.padding(end = 6.dp)
                                 )
                             }

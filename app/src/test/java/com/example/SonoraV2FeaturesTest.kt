@@ -4,11 +4,9 @@ import com.example.data.network.GitHubUpdateChecker
 import com.example.data.repository.BackupManager
 import com.example.model.AppIconVariant
 import com.example.model.BackupPlaylist
-import com.example.model.DjVibe
 import com.example.model.EqPreset
 import com.example.model.SonoraBackupPayload
 import com.example.model.Track
-import com.example.player.DjLiveController
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -25,46 +23,6 @@ class SonoraV2FeaturesTest {
         durationText = "3:20",
         durationMs = 200_000L
     )
-
-    @Test
-    fun `curateMixQueue deduplicates tracks filters blank ids and caps at 24`() {
-        val liked = (1..15).map { track("v$it") } + track("")
-        val mostPlayed = (1..10).map { track("v$it") }
-        val personalized = (10..35).map { track("v$it") }
-
-        val result = DjLiveController.curateMixQueue(
-            vibe = DjVibe.PERSONAL_MIX,
-            liked = liked,
-            mostPlayed = mostPlayed,
-            recent = emptyList(),
-            personalized = personalized,
-            radio = emptyList(),
-            homeFallback = emptyList()
-        )
-
-        assertTrue(result.size <= 24)
-        assertTrue(result.none { it.videoId.isBlank() })
-        assertEquals(result.size, result.map { it.videoId }.distinct().size)
-    }
-
-    @Test
-    fun `curateMixQueue DISCOVERY prioritizes unseen tracks before known favorites`() {
-        val known = (1..4).map { track("known_$it") }
-        val unseen = (1..8).map { track("new_$it") }
-
-        val result = DjLiveController.curateMixQueue(
-            vibe = DjVibe.DISCOVERY,
-            liked = known,
-            mostPlayed = known,
-            recent = emptyList(),
-            personalized = known + unseen,
-            radio = emptyList(),
-            homeFallback = emptyList()
-        )
-
-        val firstEightIds = result.take(8).map { it.videoId }.toSet()
-        assertEquals(unseen.map { it.videoId }.toSet(), firstEightIds)
-    }
 
     @Test
     fun `backup encode and decode round trip preserves liked songs and playlists`() {

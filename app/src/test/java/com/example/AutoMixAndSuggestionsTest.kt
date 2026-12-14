@@ -17,7 +17,6 @@ import com.example.player.AutoMixEngine
 import com.example.player.PlayerController
 import com.example.player.TrackEnergyProfile
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -126,29 +125,6 @@ class AutoMixAndSuggestionsTest {
     }
 
     @Test
-    fun `voice dj local parser extracts genre and artist queries drops sony and avoids gemini mention`() {
-        val result = com.example.data.ai.PlaceholderAiDjIntentRepository.parsePromptLocally(
-            "Oye DJ Sony quiero un mix de reggaeton con Bad Bunny y Feid"
-        )
-        assertEquals(false, result.isFirebaseBacked)
-        assertTrue(!result.notice.isNullOrBlank())
-        assertFalse(result.notice.orEmpty().contains("Gemini", ignoreCase = true))
-        assertFalse(result.notice.orEmpty().contains("Firebase", ignoreCase = true))
-        assertTrue(result.searchQueries.isNotEmpty())
-        assertTrue(result.searchQueries.none { it.contains("sony", ignoreCase = true) })
-        assertTrue(result.searchQueries.any { it.contains("Bad Bunny", ignoreCase = true) || it.contains("reggaeton", ignoreCase = true) })
-
-        assertEquals(
-            "algo de salsa romantica",
-            com.example.player.DjLiveController.stripWakeWords("Oye DJ Sony algo de salsa romantica")
-        )
-        assertEquals(
-            "rock en español",
-            com.example.player.DjLiveController.stripWakeWords("DJ Sony, rock en español")
-        )
-    }
-
-    @Test
     fun `curateSmartRelatedQueue excludes covers and foreign script clutter and interleaves artist hits`() {
         val seed = track("seed1", "Tití Me Preguntó", "Bad Bunny", 243_000L)
         val artistSong1 = track("a1", "Moscow Mule", "Bad Bunny", 245_000L)
@@ -201,35 +177,6 @@ class AutoMixAndSuggestionsTest {
         assertTrue("Duplicate edition of seed song must be excluded", "dup1" !in ids)
         assertTrue("Expected Taylor Swift catalog hits", "ts1" in ids && "ts2" in ids)
         assertTrue("Expected related pop track", "rel1" in ids)
-    }
-
-    @Test
-    fun `gemini tts helpers parse sample rate strip wav header and smooth pcm edges`() {
-        assertEquals(
-            24_000,
-            com.example.data.ai.FirebaseAiVoiceSynthesizer.parseSampleRateFromMime("audio/pcm")
-        )
-        assertEquals(
-            24_000,
-            com.example.data.ai.FirebaseAiVoiceSynthesizer.parseSampleRateFromMime("audio/L16;codec=pcm;rate=24000")
-        )
-        assertEquals(
-            16_000,
-            com.example.data.ai.FirebaseAiVoiceSynthesizer.parseSampleRateFromMime("audio/pcm;rate=16000")
-        )
-
-        val wavHeader = "RIFF".toByteArray() + ByteArray(40)
-        val payload = byteArrayOf(10, 20, 30, 40)
-        val stripped = com.example.data.ai.FirebaseAiVoiceSynthesizer.stripWavHeaderIfPresent(wavHeader + payload)
-        assertEquals(4, stripped.size)
-        assertEquals(10.toByte(), stripped[0])
-
-        val rawPcm = ByteArray(4_000) { i -> if (i % 2 == 0) 0x00 else 0x40 }
-        val smoothed = com.example.player.DjLiveController.applyEdgeFades(rawPcm, 24_000)
-        assertEquals(rawPcm.size, smoothed.size)
-        // First sample should be attenuated to 0 to eliminate click
-        assertEquals(0.toByte(), smoothed[0])
-        assertEquals(0.toByte(), smoothed[1])
     }
 
     @Test
@@ -457,26 +404,6 @@ class AutoMixAndSuggestionsTest {
     }
 
     @Test
-    fun `curateVoiceMixPool keeps primary requested tracks instead of stripping seed title`() {
-        val requested = listOf(
-            track("v1", "Dakiti", "Bad Bunny, Jhayco"),
-            track("v2", "La Canción", "J Balvin, Bad Bunny")
-        )
-        val upNext = listOf(
-            track("v3", "Yonaguni", "Bad Bunny")
-        )
-        val pool = com.example.player.DjLiveController.curateVoiceMixPool(
-            gathered = requested,
-            upNextTracks = upNext,
-            limit = 24
-        )
-        val ids = pool.map { it.videoId }
-        assertTrue("Requested song v1 must stay in Voice DJ pool", "v1" in ids)
-        assertTrue("Requested song v2 must stay in Voice DJ pool", "v2" in ids)
-        assertTrue("Related song v3 must stay in Voice DJ pool", "v3" in ids)
-    }
-
-    @Test
     fun `remotePlaylistTransitionKey produces stable negative non-colliding IDs`() {
         val key1 = com.example.model.remotePlaylistTransitionKey("VLPL_YTM_PLAYLIST_123")
         val key1Again = com.example.model.remotePlaylistTransitionKey("VLPL_YTM_PLAYLIST_123")
@@ -598,181 +525,6 @@ class AutoMixAndSuggestionsTest {
             controller.release()
             db.close()
         }
-    }
-
-    @Test
-    fun `startVoiceDjMix automatically falls back to local parser when AI repository throws`() = runBlocking {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val searchPayload = """
-            {
-              "contents": {
-                "tabbedSearchResultsRenderer": {
-                  "tabs": [
-                    {
-                      "tabRenderer": {
-                        "content": {
-                          "sectionListRenderer": {
-                            "contents": [
-                              {
-                                "musicCardShelfRenderer": {
-                                  "title": { "runs": [ { "text": "Tití Me Preguntó" } ] },
-                                  "subtitle": { "runs": [ { "text": "Canción • Bad Bunny • 4:03" } ] },
-                                  "onTap": { "watchEndpoint": { "videoId": "dj_fb_1" } }
-                                }
-                              }
-                            ]
-                          }
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
-            }
-        """.trimIndent()
-        val fakeClient = OkHttpClient.Builder()
-            .addInterceptor { chain ->
-                val url = chain.request().url.toString()
-                if (url.contains("youtubei/v1/search")) {
-                    Response.Builder()
-                        .request(chain.request())
-                        .protocol(Protocol.HTTP_1_1)
-                        .code(200)
-                        .message("OK")
-                        .body(searchPayload.toResponseBody("application/json".toMediaType()))
-                        .build()
-                } else {
-                    Response.Builder()
-                        .request(chain.request())
-                        .protocol(Protocol.HTTP_1_1)
-                        .code(404)
-                        .message("Offline")
-                        .body("".toResponseBody("text/plain".toMediaType()))
-                        .build()
-                }
-            }
-            .build()
-        val db = Room.inMemoryDatabaseBuilder(context, SonoraDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
-        val prefs = SonoraPreferences(context)
-        val streamResolver = StreamResolver(fakeClient)
-        val repo = MusicRepository(
-            ytMusicClient = YouTubeMusicClient(fakeClient),
-            streamResolver = streamResolver,
-            spotifyImporter = SpotifyImporter(fakeClient),
-            libraryDao = db.libraryDao(),
-            lyricsResolver = LyricsResolver(fakeClient, context),
-            newPipeSearchClient = null
-        )
-        val playerController = PlayerController(
-            context = context,
-            repository = repo,
-            streamResolver = streamResolver,
-            preferences = prefs
-        )
-        val throwingAiRepo = object : com.example.data.ai.AiDjIntentRepository {
-            override suspend fun planVoiceMix(spokenPrompt: String): com.example.data.ai.AiDjPlanResult {
-                throw IllegalStateException("App Check attestation failed HTTP 403")
-            }
-        }
-        val djController = com.example.player.DjLiveController(
-            context = context,
-            repository = repo,
-            playerController = playerController,
-            aiDjIntentRepository = throwingAiRepo,
-            djVoiceSynthesizer = com.example.data.ai.NoOpDjVoiceSynthesizer()
-        )
-        try {
-            djController.startVoiceDjMix("Oye DJ Sony pon algo de Bad Bunny")
-            val deadline = System.currentTimeMillis() + 5_000L
-            while (djController.state.value.isLoading && System.currentTimeMillis() < deadline) {
-                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
-                delay(25L)
-            }
-            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
-            val st = djController.state.value
-            assertFalse(st.isLoading)
-            assertTrue("Expected DJ Sony to remain active via local fallback", st.isActive)
-            assertEquals("DJ Sony sin IA: usando búsqueda directa", st.aiNotice)
-            assertTrue(!st.aiTechnicalDetail.isNullOrBlank())
-            assertTrue(st.aiError == null)
-            assertTrue(playerController.state.value.queue.any { it.videoId == "dj_fb_1" })
-        } finally {
-            djController.release()
-            playerController.release()
-            db.close()
-        }
-    }
-
-    @Test
-    fun `sanitizeTextForSpeech strips emojis brackets quotes dashes and feat`() {
-        val raw = "🔥 Ahora suena \"Lovers\" (Official Video) [Remastered] — Anna of the North feat. Gus 🎧"
-        val cleaned = com.example.data.ai.FirebaseAiVoiceSynthesizer.sanitizeTextForSpeech(raw)
-        assertFalse(cleaned.contains("🔥"))
-        assertFalse(cleaned.contains("🎧"))
-        assertFalse(cleaned.contains("Official Video"))
-        assertFalse(cleaned.contains("Remastered"))
-        assertFalse(cleaned.contains("\""))
-        assertFalse(cleaned.contains("—"))
-        assertFalse(cleaned.contains("feat.", ignoreCase = true))
-        assertTrue(cleaned.contains("Lovers"))
-        assertTrue(cleaned.contains("Anna of the North y Gus"))
-    }
-
-    @Test
-    fun `SonoraPreferences persists and normalizes djVoiceName`() = runBlocking {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val prefs = SonoraPreferences(context)
-        try {
-            prefs.setDjVoiceName("charon")
-            assertEquals("Charon", prefs.settingsFlow.first().djVoiceName)
-
-            prefs.setDjVoiceName("UnknownVoice99")
-            assertEquals("Aoede", prefs.settingsFlow.first().djVoiceName)
-
-            prefs.setDjVoiceName("Puck")
-            assertEquals("Puck", prefs.settingsFlow.first().djVoiceName)
-        } finally {
-            prefs.setDjVoiceName("Aoede")
-        }
-    }
-
-    @Test
-    fun `FirebaseAiVoiceSynthesizer tries TTS models in priority order caches winner and falls back to Aoede`() = runBlocking {
-        val calls = mutableListOf<Pair<String, String>>()
-        val synth = com.example.data.ai.FirebaseAiVoiceSynthesizer { modelName, voiceName, _ ->
-            calls.add(modelName to voiceName)
-            when {
-                voiceName == "Charon" -> null // force custom voice failure across candidates
-                modelName == "gemini-3.8-flash-lite-tts" && voiceName == "Aoede" ->
-                    com.example.data.ai.SynthesizedSpeech(pcmBytes = byteArrayOf(1, 2, 3, 4), sampleRateHz = 24_000)
-                else -> null
-            }
-        }
-
-        val first = synth.synthesizeSpeech("Hola, soy DJ Sony", voiceName = "Charon")
-        assertNotNull(first)
-        // First 3 attempts tried Charon across TTS_MODEL_CANDIDATES, then Aoede fell back from 3.8-flash-tts -> 3.8-flash-lite-tts
-        assertEquals(
-            listOf(
-                "gemini-3.8-flash-tts" to "Charon",
-                "gemini-3.8-flash-lite-tts" to "Charon",
-                "gemini-3.1-flash-tts-preview" to "Charon",
-                "gemini-3.8-flash-tts" to "Aoede",
-                "gemini-3.8-flash-lite-tts" to "Aoede"
-            ),
-            calls
-        )
-
-        calls.clear()
-        val second = synth.synthesizeSpeech("Siguiente tema", voiceName = "Aoede")
-        assertNotNull(second)
-        // Cached working model ("gemini-3.8-flash-lite-tts") should be tried first
-        assertEquals(listOf("gemini-3.8-flash-lite-tts" to "Aoede"), calls)
-
-        val emptyResult = synth.synthesizeSpeech("   ", voiceName = "Aoede")
-        assertNull(emptyResult)
     }
 
     @Test

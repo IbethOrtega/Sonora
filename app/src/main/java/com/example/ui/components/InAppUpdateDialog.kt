@@ -154,7 +154,7 @@ fun InAppUpdateGlassDialog(
                     Text(
                         text = notesText,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = SonoraTextSecondary
+                        color = palette.textSecondary
                     )
                 }
 
@@ -187,7 +187,7 @@ fun InAppUpdateGlassDialog(
                                     .height(48.dp)
                                     .testTag("update_dialog_later")
                             ) {
-                                Text("Más tarde", color = SonoraTextPrimary)
+                                Text("Más tarde", color = palette.textPrimary)
                             }
                             TextButton(
                                 onClick = onSkipVersion,
@@ -197,7 +197,7 @@ fun InAppUpdateGlassDialog(
                                     .height(48.dp)
                                     .testTag("update_dialog_skip")
                             ) {
-                                Text("Omitir esta versión", color = SonoraTextSecondary, maxLines = 1)
+                                Text("Omitir esta versión", color = palette.textSecondary, maxLines = 1)
                             }
                         }
                     }
@@ -206,7 +206,7 @@ fun InAppUpdateGlassDialog(
                         Text(
                             text = "No estás conectado a Wi-Fi. ¿Deseas descargar la actualización usando datos móviles?",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = SonoraTextPrimary
+                            color = palette.textPrimary
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -214,17 +214,20 @@ fun InAppUpdateGlassDialog(
                         ) {
                             OutlinedButton(
                                 onClick = onLater,
-                                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.18f)),
+                                border = BorderStroke(0.5.dp, palette.hairline),
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
                             ) {
-                                Text("Cancelar", color = SonoraTextPrimary)
+                                Text("Cancelar", color = palette.textPrimary)
                             }
                             Button(
                                 onClick = onConfirmMobileData,
-                                colors = ButtonDefaults.buttonColors(containerColor = accent),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = palette.buttonAccent,
+                                    contentColor = palette.onAccent
+                                ),
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
                                     .weight(1f)
@@ -252,12 +255,12 @@ fun InAppUpdateGlassDialog(
                             Text(
                                 text = String.format("Descargando... %d%% (%.1f / %.1f MB)", pct, downloadedMb, totalMb),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = SonoraTextSecondary
+                                color = palette.textSecondary
                             )
                         } else {
                             LinearProgressIndicator(
                                 color = accent,
-                                trackColor = Color.White.copy(alpha = 0.14f),
+                                trackColor = palette.controlFill,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(6.dp)
@@ -267,25 +270,25 @@ fun InAppUpdateGlassDialog(
                             Text(
                                 text = String.format("Descargando... %.1f MB", downloadedMb),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = SonoraTextSecondary
+                                color = palette.textSecondary
                             )
                         }
                         OutlinedButton(
                             onClick = onCancelDownload,
-                            border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.18f)),
+                            border = BorderStroke(0.5.dp, palette.hairline),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
                         ) {
-                            Text("Cancelar descarga", color = SonoraTextPrimary)
+                            Text("Cancelar descarga", color = palette.textPrimary)
                         }
                     }
 
                     UpdateInstallPhase.Verifying -> {
                         LinearProgressIndicator(
                             color = accent,
-                            trackColor = Color.White.copy(alpha = 0.14f),
+                            trackColor = palette.controlFill,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(6.dp)
@@ -294,7 +297,7 @@ fun InAppUpdateGlassDialog(
                         Text(
                             text = "Verificando integridad y firma del paquete...",
                             style = MaterialTheme.typography.bodySmall,
-                            color = SonoraTextSecondary
+                            color = palette.textSecondary
                         )
                     }
 
@@ -302,7 +305,7 @@ fun InAppUpdateGlassDialog(
                         Text(
                             text = "Sonora necesita permiso para instalar aplicaciones y aplicar la actualización.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = SonoraTextPrimary
+                            color = palette.textPrimary
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -310,17 +313,20 @@ fun InAppUpdateGlassDialog(
                         ) {
                             OutlinedButton(
                                 onClick = onLater,
-                                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.18f)),
+                                border = BorderStroke(0.5.dp, palette.hairline),
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
                             ) {
-                                Text("Más tarde", color = SonoraTextPrimary)
+                                Text("Más tarde", color = palette.textPrimary)
                             }
                             Button(
                                 onClick = onOpenUnknownSourcesSettings,
-                                colors = ButtonDefaults.buttonColors(containerColor = accent),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = palette.buttonAccent,
+                                    contentColor = palette.onAccent
+                                ),
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
                                     .weight(1f)
@@ -335,7 +341,7 @@ fun InAppUpdateGlassDialog(
                     UpdateInstallPhase.AwaitingSystemConfirm -> {
                         LinearProgressIndicator(
                             color = accent,
-                            trackColor = Color.White.copy(alpha = 0.14f),
+                            trackColor = palette.controlFill,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(6.dp)
@@ -348,7 +354,7 @@ fun InAppUpdateGlassDialog(
                                 "Preparando sesión de instalación..."
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = SonoraTextSecondary
+                            color = palette.textSecondary
                         )
                     }
 
@@ -356,7 +362,7 @@ fun InAppUpdateGlassDialog(
                         Text(
                             text = "La firma no coincide, instálala manualmente desde GitHub",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = SonoraTextPrimary
+                            color = palette.textPrimary
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -364,17 +370,20 @@ fun InAppUpdateGlassDialog(
                         ) {
                             OutlinedButton(
                                 onClick = onLater,
-                                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.18f)),
+                                border = BorderStroke(0.5.dp, palette.hairline),
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
                             ) {
-                                Text("Cerrar", color = SonoraTextPrimary)
+                                Text("Cerrar", color = palette.textPrimary)
                             }
                             Button(
                                 onClick = { runCatching { uriHandler.openUri(phase.releaseUrl) } },
-                                colors = ButtonDefaults.buttonColors(containerColor = accent),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = palette.buttonAccent,
+                                    contentColor = palette.onAccent
+                                ),
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
                                     .weight(1f)
@@ -389,7 +398,7 @@ fun InAppUpdateGlassDialog(
                         Text(
                             text = phase.message,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = SonoraTextPrimary
+                            color = palette.textPrimary
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -397,18 +406,21 @@ fun InAppUpdateGlassDialog(
                         ) {
                             OutlinedButton(
                                 onClick = onLater,
-                                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.18f)),
+                                border = BorderStroke(0.5.dp, palette.hairline),
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
                             ) {
-                                Text("Cerrar", color = SonoraTextPrimary)
+                                Text("Cerrar", color = palette.textPrimary)
                             }
                             if (phase.allowRetry) {
                                 Button(
                                     onClick = onUpdateNow,
-                                    colors = ButtonDefaults.buttonColors(containerColor = accent),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = palette.buttonAccent,
+                                        contentColor = palette.onAccent
+                                    ),
                                     shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier
                                         .weight(1f)

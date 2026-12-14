@@ -155,7 +155,7 @@ fun SettingsAboutPage(
                             Text(
                                 text = creatorText,
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = SonoraTextPrimary
+                                color = palette.textPrimary
                             )
                             Text(
                                 text = "IbethOrtega/Sonora",
@@ -203,12 +203,15 @@ fun SettingsAboutPage(
                                     Text(
                                         text = "Nueva versión disponible: ${upd.release.releaseName}",
                                         style = MaterialTheme.typography.titleMedium,
-                                        color = SonoraTextPrimary
+                                        color = palette.textPrimary
                                     )
                                     Spacer(Modifier.height(8.dp))
                                     Button(
                                         onClick = { viewModel.openUpdateDialog() },
-                                        colors = ButtonDefaults.buttonColors(containerColor = SonoraSuccess),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = SonoraSuccess,
+                                            contentColor = Color.White
+                                        ),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(48.dp)
@@ -231,7 +234,7 @@ fun SettingsAboutPage(
                             Text(
                                 text = upd.message,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = SonoraTextSecondary,
+                                color = palette.textSecondary,
                                 modifier = Modifier.padding(bottom = 8.dp)
                             )
                         }
@@ -280,14 +283,14 @@ fun SettingsAboutPage(
                             .height(48.dp)
                             .testTag("about_github_button")
                     ) {
-                        Icon(Icons.Rounded.Code, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Code, contentDescription = null, tint = palette.accentOnSurface, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(githubButtonLabel, color = SonoraTextPrimary, style = MaterialTheme.typography.labelLarge)
+                        Text(githubButtonLabel, color = palette.textPrimary, style = MaterialTheme.typography.labelLarge)
                         Spacer(Modifier.width(6.dp))
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
                             contentDescription = null,
-                            tint = SonoraTextSecondary,
+                            tint = palette.textSecondary,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -321,7 +324,7 @@ fun SettingsAboutPage(
                 Text(
                     text = "Licencias de código abierto",
                     style = MaterialTheme.typography.headlineMedium,
-                    color = SonoraTextPrimary
+                    color = palette.textPrimary
                 )
                 val licenses = listOf(
                     "Kyant0/backdrop (AndroidLiquidGlass)" to "Licencia Apache 2.0 — Efectos de cristal líquido y refracción para Jetpack Compose.",
@@ -341,13 +344,13 @@ fun SettingsAboutPage(
                         Text(
                             text = lib,
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = SonoraTextPrimary
+                            color = palette.textPrimary
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = desc,
                             style = MaterialTheme.typography.bodySmall,
-                            color = SonoraTextSecondary
+                            color = palette.textSecondary
                         )
                     }
                 }

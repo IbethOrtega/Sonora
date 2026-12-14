@@ -70,7 +70,6 @@ import com.example.model.PlaybackOrigin
 import com.example.model.QueueMoodFilter
 import com.example.model.SonoraSettings
 import com.example.model.Track
-import com.example.player.DjLiveState
 import com.example.player.PlaybackUiState
 import com.example.ui.components.NowPlayingMenuActions
 import com.example.ui.components.StatsForNerdsDialog
@@ -198,7 +197,6 @@ fun NowPlayingScreen(
     playbackState: PlaybackUiState,
     positionMsFlow: StateFlow<Long>,
     settings: SonoraSettings,
-    djLiveState: DjLiveState,
     isLiked: Boolean,
     onCollapse: () -> Unit,
     onTogglePlayPause: () -> Unit,
@@ -214,10 +212,6 @@ fun NowPlayingScreen(
     onRemoveQueueItem: (Int) -> Unit,
     onClearQueue: () -> Unit,
     onToggleAnimatedArtwork: (Boolean) -> Unit,
-    onStartDjLive: () -> Unit,
-    onOpenVoiceDj: () -> Unit,
-    onSwitchDjVibe: () -> Unit,
-    onStopDjLive: () -> Unit,
     onAdjustLyricsOffset: (Long) -> Unit,
     onResetLyricsOffset: () -> Unit,
     onSetEqEnabled: (Boolean) -> Unit,
@@ -418,12 +412,10 @@ fun NowPlayingScreen(
             autoMixEnabled = settings.autoMixEnabled,
             shuffleEnabled = playbackState.shuffleEnabled,
             repeatMode = playbackState.repeatMode,
-            djLiveActive = djLiveState.isActive,
             onToggleAnimatedArtwork = onToggleAnimatedArtwork,
             onToggleAutoMix = onToggleAutoMix,
             onToggleShuffle = onToggleShuffle,
             onCycleRepeat = onCycleRepeat,
-            onOpenVoiceDj = onOpenVoiceDj,
             onOpenDrivingMode = { showDrivingMode = true },
             onOpenEqualizer = { showEqSheet = true },
             onOpenAudioOutput = { showAudioOutputSheet = true }
@@ -496,7 +488,6 @@ fun NowPlayingScreen(
                     playbackState = playbackState,
                     positionMsFlow = positionMsFlow,
                     settings = settings,
-                    djLiveState = djLiveState,
                     isLiked = isLiked,
                     dismissDragModifier = dismissDragModifier,
                     isPlayerActive = isPlayerActive,
@@ -509,9 +500,6 @@ fun NowPlayingScreen(
                     onSelectPane = { showQueue ->
                         activeMode = if (showQueue) PlayerSurfaceMode.QUEUE else PlayerSurfaceMode.LYRICS
                     },
-                    onOpenVoiceDj = onOpenVoiceDj,
-                    onSwitchDjVibe = onSwitchDjVibe,
-                    onStopDjLive = onStopDjLive,
                     onOpenAlbum = { onOpenAlbum(track) },
                     onOpenArtist = { onOpenArtist(track.artist, track.artistId) },
                     onToggleLike = { onToggleLike(track) },
@@ -522,7 +510,6 @@ fun NowPlayingScreen(
                     onSkipPrevious = onSkipPrevious,
                     onTogglePlayPause = onTogglePlayPause,
                     onSkipNext = onSkipNext,
-                    onToggleDj = { if (djLiveState.isActive) onStopDjLive() else onStartDjLive() },
                     onToggleShuffle = onToggleShuffle,
                     onCycleRepeat = onCycleRepeat,
                     onAddToPlaylist = { onAddToPlaylist(track) },
@@ -584,7 +571,6 @@ fun NowPlayingScreen(
                                 positionMsFlow = positionMsFlow,
                                 settings = settings,
                                 turntableSettings = turntableSettings,
-                                djLiveState = djLiveState,
                                 isLiked = isLiked,
                                 isPlayerActive = isPlayerActive,
                                 canvasArtwork = canvasArtwork,
@@ -609,9 +595,6 @@ fun NowPlayingScreen(
                                 onOpenLyrics = { activeMode = PlayerSurfaceMode.LYRICS },
                                 onAddToPlaylist = { onAddToPlaylist(track) },
                                 onOpenQueue = { activeMode = PlayerSurfaceMode.QUEUE },
-                                onOpenVoiceDj = onOpenVoiceDj,
-                                onSwitchDjVibe = onSwitchDjVibe,
-                                onStopDjLive = onStopDjLive,
                                 onRetry = onRetry,
                                 onActiveVideoStateChanged = { ready -> isAnimatedVideoReady = ready },
                                 modifier = Modifier.fillMaxSize()
@@ -743,7 +726,6 @@ fun NowPlayingScreen(
                                 playbackState = playbackState,
                                 positionMsFlow = positionMsFlow,
                                 settings = settings,
-                                djLiveState = djLiveState,
                                 isLiked = isLiked,
                                 dismissDragModifier = dismissDragModifier,
                                 isWideHero = false,
@@ -766,14 +748,10 @@ fun NowPlayingScreen(
                                 onTogglePlayPause = onTogglePlayPause,
                                 onSkipNext = onSkipNext,
                                 onToggleLyrics = { activeMode = PlayerSurfaceMode.LYRICS },
-                                onToggleDj = { if (djLiveState.isActive) onStopDjLive() else onStartDjLive() },
                                 onToggleShuffle = onToggleShuffle,
                                 onCycleRepeat = onCycleRepeat,
                                 onAddToPlaylist = { onAddToPlaylist(track) },
                                 onToggleQueue = { activeMode = PlayerSurfaceMode.QUEUE },
-                                onOpenVoiceDj = onOpenVoiceDj,
-                                onSwitchDjVibe = onSwitchDjVibe,
-                                onStopDjLive = onStopDjLive,
                                 onRetry = onRetry,
                                 coverGradient = coverGradient,
                                 isPortraitFullBleed = true,
@@ -819,12 +797,10 @@ fun NowPlayingScreen(
                             PlayerActionRow(
                                 shuffleEnabled = playbackState.shuffleEnabled,
                                 repeatMode = playbackState.repeatMode,
-                                djLiveActive = djLiveState.isActive,
                                 isLyricsOpen = true,
                                 isQueueOpen = false,
                                 queueCount = playbackState.queue.size,
                                 onToggleLyrics = { activeMode = PlayerSurfaceMode.PLAYER },
-                                onToggleDj = { if (djLiveState.isActive) onStopDjLive() else onStartDjLive() },
                                 onToggleShuffle = onToggleShuffle,
                                 onCycleRepeat = onCycleRepeat,
                                 onOpenAudioOutput = { showAudioOutputSheet = true },
@@ -872,12 +848,10 @@ fun NowPlayingScreen(
                             PlayerActionRow(
                                 shuffleEnabled = playbackState.shuffleEnabled,
                                 repeatMode = playbackState.repeatMode,
-                                djLiveActive = djLiveState.isActive,
                                 isLyricsOpen = false,
                                 isQueueOpen = true,
                                 queueCount = playbackState.queue.size,
                                 onToggleLyrics = { activeMode = PlayerSurfaceMode.LYRICS },
-                                onToggleDj = { if (djLiveState.isActive) onStopDjLive() else onStartDjLive() },
                                 onToggleShuffle = onToggleShuffle,
                                 onCycleRepeat = onCycleRepeat,
                                 onOpenAudioOutput = { showAudioOutputSheet = true },
@@ -898,12 +872,10 @@ fun NowPlayingScreen(
                 track = track,
                 playbackState = playbackState,
                 positionMsFlow = positionMsFlow,
-                djLiveActive = djLiveState.isActive,
                 onDismiss = { showDrivingMode = false },
                 onTogglePlayPause = onTogglePlayPause,
                 onSkipPrevious = onSkipPrevious,
-                onSkipNext = onSkipNext,
-                onOpenVoiceDj = onOpenVoiceDj
+                onSkipNext = onSkipNext
             )
         }
     }

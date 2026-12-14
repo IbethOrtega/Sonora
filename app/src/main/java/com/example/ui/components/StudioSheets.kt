@@ -92,9 +92,7 @@ import com.example.model.PlaylistTransitionSpec
 import com.example.model.Track
 import com.example.model.TransitionCurveType
 import com.example.model.resolveTrackDurationMs
-import com.example.ui.theme.LocalSonoraAccent
-import com.example.ui.theme.SonoraTextPrimary
-import com.example.ui.theme.SonoraTextSecondary
+import com.example.ui.theme.LocalSonoraPalette
 import com.example.ui.theme.TabularTimerTextStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -131,7 +129,8 @@ fun FragmentMixerSheet(
     onPlayCustomMix: (List<CustomMixFragment>) -> Unit
 ) {
     if (tracks.size < 2) return
-    val accent = LocalSonoraAccent.current
+    val palette = LocalSonoraPalette.current
+    val accent = palette.accentOnSurface
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isPlaylistMode = playlistId != 0L
     var selectedPairIndex by remember { mutableIntStateOf(0) }
@@ -204,17 +203,17 @@ fun FragmentMixerSheet(
                         Text(
                             text = "Mezclador de Fragmentos",
                             style = MaterialTheme.typography.headlineMedium,
-                            color = SonoraTextPrimary
+                            color = palette.textPrimary
                         )
                         Text(
                             text = if (isPlaylistMode) "Edita los cortes exactos entre pistas de esta playlist" else "Crea un mini-mix estilo estudio",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = SonoraTextSecondary
+                            color = palette.textSecondary
                         )
                     }
                 }
                 IconButton(onClick = onDismiss) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Cerrar", tint = SonoraTextSecondary)
+                    Icon(Icons.Rounded.Close, contentDescription = "Cerrar", tint = palette.textSecondary)
                 }
             }
 
@@ -240,10 +239,10 @@ fun FragmentMixerSheet(
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = accent.copy(alpha = 0.28f),
-                                selectedLabelColor = Color.White,
-                                containerColor = Color.White.copy(alpha = 0.06f),
-                                labelColor = SonoraTextSecondary
+                                selectedContainerColor = accent.copy(alpha = 0.24f),
+                                selectedLabelColor = palette.textPrimary,
+                                containerColor = palette.controlFill,
+                                labelColor = palette.textSecondary
                             )
                         )
                     }
@@ -273,7 +272,7 @@ fun FragmentMixerSheet(
                             Text(
                                 text = "${outTrack.title} • ${outTrack.artist}",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = SonoraTextPrimary,
+                                color = palette.textPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -281,7 +280,7 @@ fun FragmentMixerSheet(
                         Text(
                             text = "Sale ${formatMinSecMs(fromExitMs)}",
                             style = TabularTimerTextStyle,
-                            color = Color.White
+                            color = palette.textPrimary
                         )
                     }
                     if (!isPlaylistMode) {
@@ -295,12 +294,12 @@ fun FragmentMixerSheet(
                             Text(
                                 text = "Inicia fragmento A",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = SonoraTextSecondary
+                                color = palette.textSecondary
                             )
                             Text(
                                 text = formatMinSecMs(fromStartMs),
                                 style = TabularTimerTextStyle,
-                                color = Color.White
+                                color = palette.textPrimary
                             )
                         }
                         Slider(
@@ -312,7 +311,7 @@ fun FragmentMixerSheet(
                             colors = SliderDefaults.colors(
                                 thumbColor = accent.copy(alpha = 0.85f),
                                 activeTrackColor = accent.copy(alpha = 0.65f),
-                                inactiveTrackColor = Color.White.copy(alpha = 0.14f)
+                                inactiveTrackColor = palette.controlFill
                             )
                         )
                     }
@@ -327,18 +326,19 @@ fun FragmentMixerSheet(
                         colors = SliderDefaults.colors(
                             thumbColor = accent,
                             activeTrackColor = accent,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.16f)
+                            inactiveTrackColor = palette.controlFill
                         )
                     )
                     Text(
                         text = "Inicio mezcla a ${formatMinSecMs((fromExitMs - overlapSec * 1000L).coerceAtLeast(fromStartMs))} • Fin fragmento ${formatMinSecMs(fromExitMs)} / ${formatMinSecMs(outDurationMs)}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = SonoraTextSecondary
+                        color = palette.textSecondary
                     )
                 }
             }
 
             // Track B Incoming Fragment Card
+            val incomingAccent = if (palette.isDark) Color(0xFF4EF2B2) else Color(0xFF0A8F5C)
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp)
@@ -356,12 +356,12 @@ fun FragmentMixerSheet(
                             Text(
                                 text = "PISTA ENTRANTE (B)",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFF4EF2B2)
+                                color = incomingAccent
                             )
                             Text(
                                 text = "${inTrack.title} • ${inTrack.artist}",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = SonoraTextPrimary,
+                                color = palette.textPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -369,7 +369,7 @@ fun FragmentMixerSheet(
                         Text(
                             text = "Entra ${formatMinSecMs(toEntryMs)}",
                             style = TabularTimerTextStyle,
-                            color = Color.White
+                            color = palette.textPrimary
                         )
                     }
                     Spacer(Modifier.height(8.dp))
@@ -380,15 +380,15 @@ fun FragmentMixerSheet(
                         },
                         valueRange = 0f..0.88f,
                         colors = SliderDefaults.colors(
-                            thumbColor = Color(0xFF4EF2B2),
-                            activeTrackColor = Color(0xFF4EF2B2),
-                            inactiveTrackColor = Color.White.copy(alpha = 0.16f)
+                            thumbColor = incomingAccent,
+                            activeTrackColor = incomingAccent,
+                            inactiveTrackColor = palette.controlFill
                         )
                     )
                     Text(
                         text = "Momento exacto donde entra B (ej. intro, coro o drop): ${formatMinSecMs(toEntryMs)}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = SonoraTextSecondary
+                        color = palette.textSecondary
                     )
                 }
             }
@@ -407,7 +407,7 @@ fun FragmentMixerSheet(
                         Text(
                             text = "Duración del solape (fundido)",
                             style = MaterialTheme.typography.titleMedium,
-                            color = SonoraTextPrimary
+                            color = palette.textPrimary
                         )
                         Text(
                             text = "${overlapSec} s",
@@ -423,14 +423,14 @@ fun FragmentMixerSheet(
                         colors = SliderDefaults.colors(
                             thumbColor = accent,
                             activeTrackColor = accent,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.16f)
+                            inactiveTrackColor = palette.controlFill
                         )
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
                         text = "Estilo de transición",
                         style = MaterialTheme.typography.labelLarge,
-                        color = SonoraTextSecondary
+                        color = palette.textSecondary
                     )
                     Spacer(Modifier.height(8.dp))
                     Row(
@@ -445,10 +445,10 @@ fun FragmentMixerSheet(
                                 onClick = { curveType = curve },
                                 label = { Text(curve.label) },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = accent.copy(alpha = 0.28f),
-                                    selectedLabelColor = Color.White,
-                                    containerColor = Color.White.copy(alpha = 0.06f),
-                                    labelColor = SonoraTextSecondary
+                                    selectedContainerColor = accent.copy(alpha = 0.24f),
+                                    selectedLabelColor = palette.textPrimary,
+                                    containerColor = palette.controlFill,
+                                    labelColor = palette.textSecondary
                                 )
                             )
                         }
@@ -481,7 +481,7 @@ fun FragmentMixerSheet(
                 ) {
                     Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = accent)
                     Spacer(Modifier.width(4.dp))
-                    Text("Probar cruce", color = SonoraTextPrimary)
+                    Text("Probar cruce", color = palette.textPrimary)
                 }
 
                 Button(
@@ -521,7 +521,10 @@ fun FragmentMixerSheet(
                         }
                     },
                     shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = accent),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.buttonAccent,
+                        contentColor = palette.onAccent
+                    ),
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
@@ -541,7 +544,7 @@ fun FragmentMixerSheet(
                     onClick = { onDeletePlaylistSpec(outTrack.videoId, inTrack.videoId) },
                     modifier = Modifier.align(Alignment.CenterHorizontally)
                 ) {
-                    Text("Quitar transición personalizada de este par", color = SonoraTextSecondary)
+                    Text("Quitar transición personalizada de este par", color = palette.textSecondary)
                 }
             }
         }
@@ -569,7 +572,8 @@ fun LyricsShareCardDialog(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val accent = LocalSonoraAccent.current
+    val palette = LocalSonoraPalette.current
+    val accent = palette.accentOnSurface
     val nonEmptyLines = remember(lines) { lines.filter { it.text.isNotBlank() } }
     val selectedIndices = remember(nonEmptyLines, initialLineIndex) {
         mutableStateListOf<Int>().apply {
@@ -592,9 +596,8 @@ fun LyricsShareCardDialog(
                 .fillMaxWidth()
                 .padding(16.dp),
             shape = RoundedCornerShape(26.dp),
-            tint = Color(0xFF151620),
-            alphaTop = 0.94f,
-            alphaBottom = 0.98f
+            tint = palette.surface,
+            borderWidth = 0.5.dp
         ) {
             Column(
                 modifier = Modifier
@@ -610,10 +613,10 @@ fun LyricsShareCardDialog(
                     Text(
                         text = "Tarjeta de Letra",
                         style = MaterialTheme.typography.headlineMedium,
-                        color = SonoraTextPrimary
+                        color = palette.textPrimary
                     )
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Cerrar", tint = SonoraTextSecondary)
+                        Icon(Icons.Rounded.Close, contentDescription = "Cerrar", tint = palette.textSecondary)
                     }
                 }
 
@@ -697,8 +700,10 @@ fun LyricsShareCardDialog(
                             onClick = { chosenTheme = theme },
                             label = { Text(theme.label) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = accent.copy(alpha = 0.30f),
-                                selectedLabelColor = Color.White
+                                selectedContainerColor = accent.copy(alpha = 0.24f),
+                                selectedLabelColor = palette.textPrimary,
+                                containerColor = palette.controlFill,
+                                labelColor = palette.textSecondary
                             )
                         )
                     }
@@ -707,7 +712,7 @@ fun LyricsShareCardDialog(
                 Text(
                     text = "Selecciona de 1 a 4 líneas (${selectedIndices.size}/4)",
                     style = MaterialTheme.typography.labelMedium,
-                    color = SonoraTextSecondary
+                    color = palette.textSecondary
                 )
 
                 LazyColumn(
@@ -720,7 +725,7 @@ fun LyricsShareCardDialog(
                         val isPicked = idx in selectedIndices
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = if (isPicked) accent.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.05f),
+                            color = if (isPicked) accent.copy(alpha = 0.20f) else palette.controlFill,
                             border = BorderStroke(
                                 0.8.dp,
                                 if (isPicked) accent.copy(alpha = 0.7f) else Color.Transparent
@@ -738,7 +743,7 @@ fun LyricsShareCardDialog(
                             Text(
                                 text = line.text,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = if (isPicked) Color.White else SonoraTextSecondary,
+                                color = if (isPicked) palette.textPrimary else palette.textSecondary,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
                             )
                         }
@@ -770,7 +775,10 @@ fun LyricsShareCardDialog(
                         }
                     },
                     enabled = !isSharing && selectedIndices.isNotEmpty(),
-                    colors = ButtonDefaults.buttonColors(containerColor = accent),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.buttonAccent,
+                        contentColor = palette.onAccent
+                    ),
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -791,7 +799,9 @@ fun SonoraReplaySheet(
     stats: ListeningStatsSummary,
     onDismiss: () -> Unit
 ) {
-    val accent = LocalSonoraAccent.current
+    val palette = LocalSonoraPalette.current
+    val accent = palette.accentOnSurface
+    val posterAccent = palette.accent
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var isSharing by remember { mutableStateOf(false) }
@@ -805,9 +815,8 @@ fun SonoraReplaySheet(
                 .fillMaxWidth()
                 .padding(16.dp),
             shape = RoundedCornerShape(28.dp),
-            tint = Color(0xFF141826),
-            alphaTop = 0.96f,
-            alphaBottom = 0.98f
+            tint = palette.surface,
+            borderWidth = 0.5.dp
         ) {
             Column(
                 modifier = Modifier
@@ -830,11 +839,11 @@ fun SonoraReplaySheet(
                         Text(
                             text = "Tu resumen sonoro",
                             style = MaterialTheme.typography.headlineMedium,
-                            color = SonoraTextPrimary
+                            color = palette.textPrimary
                         )
                     }
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Cerrar", tint = SonoraTextSecondary)
+                        Icon(Icons.Rounded.Close, contentDescription = "Cerrar", tint = palette.textSecondary)
                     }
                 }
 
@@ -974,12 +983,15 @@ fun SonoraReplaySheet(
                         if (isSharing) return@Button
                         isSharing = true
                         scope.launch {
-                            shareReplaySummaryBitmap(context, stats, accent.toArgb())
+                            shareReplaySummaryBitmap(context, stats, posterAccent.toArgb())
                             isSharing = false
                         }
                     },
                     enabled = !isSharing && stats.totalPlays > 0,
-                    colors = ButtonDefaults.buttonColors(containerColor = accent),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.buttonAccent,
+                        contentColor = palette.onAccent
+                    ),
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()

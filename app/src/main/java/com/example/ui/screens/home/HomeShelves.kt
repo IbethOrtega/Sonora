@@ -164,7 +164,7 @@ internal fun ListenAgainTile(
                 Icon(
                     imageVector = Icons.Rounded.MoreVert,
                     contentDescription = "Más opciones para ${track.title}",
-                    tint = SonoraTextSecondary,
+                    tint = palette.textSecondary,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -199,12 +199,12 @@ internal fun QuickPicksSection(
             Text(
                 text = "PARA EMPEZAR RADIO",
                 style = MaterialTheme.typography.labelSmall,
-                color = SonoraTextSecondary
+                color = palette.textSecondary
             )
             Text(
                 text = "Selección rápida",
                 style = MaterialTheme.typography.headlineMedium,
-                color = SonoraTextPrimary
+                color = palette.textPrimary
             )
         }
         IconButton(
@@ -217,7 +217,7 @@ internal fun QuickPicksSection(
             Icon(
                 imageVector = Icons.Rounded.Refresh,
                 contentDescription = "Actualizar sugerencias",
-                tint = SonoraTextSecondary
+                tint = palette.textSecondary
             )
         }
     }
@@ -238,7 +238,6 @@ internal fun QuickPicksSection(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val palette = LocalSonoraPalette.current
                 Surface(
                     onClick = { onPlayAll(tracks) },
                     shape = RoundedCornerShape(50),
@@ -256,13 +255,13 @@ internal fun QuickPicksSection(
                         Icon(
                             imageVector = Icons.Rounded.Radio,
                             contentDescription = null,
-                            tint = accent,
+                            tint = palette.accentOnSurface,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
                             text = "Iniciar radio (${tracks.size})",
                             style = MaterialTheme.typography.labelLarge,
-                            color = SonoraTextPrimary
+                            color = palette.textPrimary
                         )
                     }
                 }
@@ -284,13 +283,13 @@ internal fun QuickPicksSection(
                         Icon(
                             imageVector = Icons.Rounded.AutoAwesome,
                             contentDescription = null,
-                            tint = if (autoMixEnabled) accent else SonoraTextSecondary,
+                            tint = if (autoMixEnabled) palette.accentOnSurface else palette.textSecondary,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
                             text = "AutoMix",
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (autoMixEnabled) Color.White else SonoraTextSecondary
+                            color = if (autoMixEnabled) palette.textPrimary else palette.textSecondary
                         )
                     }
                 }

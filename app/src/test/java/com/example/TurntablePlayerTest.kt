@@ -31,7 +31,6 @@ import com.example.model.PlaybackOrigin
 import com.example.model.RepeatMode
 import com.example.model.SonoraSettings
 import com.example.model.Track
-import com.example.player.DjLiveState
 import com.example.player.PlaybackUiState
 import com.example.ui.components.PlayerLiquidGlassDebugRegistry
 import com.example.ui.components.ProvideSonoraBackdrop
@@ -333,7 +332,6 @@ class TurntablePlayerTest {
                         turntableSettings = TurntableSettingsState(
                             liquidGlassInPlayerEnabled = true
                         ),
-                        djLiveState = DjLiveState(),
                         isLiked = false,
                         isPlayerActive = true,
                         canvasArtwork = null,
@@ -358,9 +356,6 @@ class TurntablePlayerTest {
                         onOpenLyrics = {},
                         onAddToPlaylist = {},
                         onOpenQueue = {},
-                        onOpenVoiceDj = {},
-                        onSwitchDjVibe = {},
-                        onStopDjLive = {},
                         onRetry = {},
                         onActiveVideoStateChanged = {}
                     )
@@ -408,7 +403,6 @@ class TurntablePlayerTest {
                     turntableSettings = TurntableSettingsState(
                         liquidGlassInPlayerEnabled = false
                     ),
-                    djLiveState = DjLiveState(),
                     isLiked = false,
                     isPlayerActive = true,
                     canvasArtwork = null,
@@ -430,9 +424,6 @@ class TurntablePlayerTest {
                     onOpenLyrics = {},
                     onAddToPlaylist = {},
                     onOpenQueue = {},
-                    onOpenVoiceDj = {},
-                    onSwitchDjVibe = {},
-                    onStopDjLive = {},
                     onRetry = {},
                     onActiveVideoStateChanged = {}
                 )
@@ -481,7 +472,6 @@ class TurntablePlayerTest {
                         turntableSettings = TurntableSettingsState(
                             animatedBackdropEnabled = true
                         ),
-                        djLiveState = DjLiveState(),
                         isLiked = false,
                         isPlayerActive = true,
                         canvasArtwork = sampleCanvas,
@@ -503,9 +493,6 @@ class TurntablePlayerTest {
                         onOpenLyrics = {},
                         onAddToPlaylist = {},
                         onOpenQueue = {},
-                        onOpenVoiceDj = {},
-                        onSwitchDjVibe = {},
-                        onStopDjLive = {},
                         onRetry = {},
                         onActiveVideoStateChanged = {}
                     )
@@ -570,7 +557,6 @@ class TurntablePlayerTest {
                             animatedArtworkMobileData = true
                         ),
                         turntableSettings = TurntableSettingsState(),
-                        djLiveState = DjLiveState(),
                         isLiked = false,
                         isPlayerActive = true,
                         canvasArtwork = sampleCanvas,
@@ -592,9 +578,6 @@ class TurntablePlayerTest {
                         onOpenLyrics = {},
                         onAddToPlaylist = {},
                         onOpenQueue = {},
-                        onOpenVoiceDj = {},
-                        onSwitchDjVibe = {},
-                        onStopDjLive = {},
                         onRetry = {},
                         onActiveVideoStateChanged = {}
                     )
@@ -636,7 +619,6 @@ class TurntablePlayerTest {
                         animatedArtworkMobileData = true,
                         autoHidePlayerControls = true
                     ),
-                    djLiveState = DjLiveState(),
                     isLiked = false,
                     onCollapse = {},
                     onTogglePlayPause = {},
@@ -652,10 +634,6 @@ class TurntablePlayerTest {
                     onRemoveQueueItem = {},
                     onClearQueue = {},
                     onToggleAnimatedArtwork = {},
-                    onStartDjLive = {},
-                    onOpenVoiceDj = {},
-                    onSwitchDjVibe = {},
-                    onStopDjLive = {},
                     onAdjustLyricsOffset = {},
                     onResetLyricsOffset = {},
                     onSetEqEnabled = {},

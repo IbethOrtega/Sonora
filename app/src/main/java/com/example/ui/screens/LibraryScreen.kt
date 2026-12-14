@@ -6,6 +6,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -100,8 +101,6 @@ import com.example.ui.components.sonoraLiquidGlassSurface
 import com.example.ui.theme.LocalSonoraAccent
 import com.example.ui.theme.LocalSonoraAccentSecondary
 import com.example.ui.theme.LocalSonoraPalette
-import com.example.ui.theme.SonoraTextPrimary
-import com.example.ui.theme.SonoraTextSecondary
 import com.example.ui.viewmodel.SonoraViewModel
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
@@ -122,7 +121,8 @@ fun LibraryScreen(
     onOpenSongMixer: () -> Unit = {},
     onOpenYtLiked: () -> Unit = {},
     onOpenHistory: () -> Unit = {},
-    onOpenReplay: () -> Unit = {}
+    onOpenReplay: () -> Unit = {},
+    onOpenStats: () -> Unit = {}
 ) {
     val accent = LocalSonoraAccent.current
     val accentSecondary = LocalSonoraAccentSecondary.current
@@ -190,7 +190,7 @@ fun LibraryScreen(
                 Text(
                     text = "Biblioteca",
                     style = MaterialTheme.typography.displayLarge,
-                    color = SonoraTextPrimary
+                    color = palette.textPrimary
                 )
 
                 Row(
@@ -215,7 +215,7 @@ fun LibraryScreen(
                         Icon(
                             imageVector = Icons.Rounded.History,
                             contentDescription = "Historial",
-                            tint = SonoraTextPrimary,
+                            tint = palette.textPrimary,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -228,7 +228,7 @@ fun LibraryScreen(
                         Icon(
                             imageVector = Icons.Rounded.Add,
                             contentDescription = "Nueva playlist",
-                            tint = SonoraTextPrimary,
+                            tint = palette.textPrimary,
                             modifier = Modifier.size(21.dp)
                         )
                     }
@@ -251,7 +251,7 @@ fun LibraryScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Settings,
                                 contentDescription = "Configuración",
-                                tint = SonoraTextPrimary,
+                                tint = palette.textPrimary,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -283,12 +283,13 @@ fun LibraryScreen(
                                 .background(
                                     Brush.linearGradient(
                                         listOf(
-                                            accent.copy(alpha = 0.34f),
+                                            accent.copy(alpha = 0.28f),
                                             palette.elevated,
                                             palette.surface
                                         )
                                     )
                                 )
+                                .border(0.5.dp, palette.hairline, RoundedCornerShape(22.dp))
                                 .clickable {
                                     if (listeningStats.totalPlays > 0) {
                                         showStatsExpanded = !showStatsExpanded
@@ -307,13 +308,13 @@ fun LibraryScreen(
                                     modifier = Modifier
                                         .size(48.dp)
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(Color.White.copy(alpha = 0.14f)),
+                                        .background(palette.controlFill),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.BarChart,
                                         contentDescription = null,
-                                        tint = Color.White,
+                                        tint = palette.accentOnSurface,
                                         modifier = Modifier.size(25.dp)
                                     )
                                 }
@@ -322,7 +323,7 @@ fun LibraryScreen(
                                     Text(
                                         text = "Tu actividad sonora",
                                         style = MaterialTheme.typography.titleLarge,
-                                        color = Color.White
+                                        color = palette.textPrimary
                                     )
                                     Text(
                                         text = if (listeningStats.totalPlays > 0) {
@@ -331,7 +332,7 @@ fun LibraryScreen(
                                             "Tus artistas y temas más escuchados de la temporada"
                                         },
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = Color.White.copy(alpha = 0.78f),
+                                        color = palette.textSecondary,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -340,7 +341,8 @@ fun LibraryScreen(
                                 Surface(
                                     onClick = onOpenReplay,
                                     shape = RoundedCornerShape(50),
-                                    color = Color.White.copy(alpha = 0.16f),
+                                    color = palette.controlFill,
+                                    border = BorderStroke(0.5.dp, palette.hairline),
                                     modifier = Modifier.testTag("open_sonora_replay_button")
                                 ) {
                                     Row(
@@ -351,13 +353,13 @@ fun LibraryScreen(
                                         Icon(
                                             imageVector = Icons.Rounded.AutoAwesome,
                                             contentDescription = null,
-                                            tint = Color.White,
+                                            tint = palette.accentOnSurface,
                                             modifier = Modifier.size(15.dp)
                                         )
                                         Text(
                                             text = "Replay",
                                             style = MaterialTheme.typography.labelLarge,
-                                            color = Color.White
+                                            color = palette.textPrimary
                                         )
                                     }
                                 }
@@ -371,12 +373,13 @@ fun LibraryScreen(
                                 .background(
                                     Brush.linearGradient(
                                         listOf(
-                                            accentSecondary.copy(alpha = 0.34f),
+                                            accentSecondary.copy(alpha = 0.28f),
                                             palette.elevated,
                                             palette.surface
                                         )
                                     )
                                 )
+                                .border(0.5.dp, palette.hairline, RoundedCornerShape(22.dp))
                                 .clickable(onClick = onOpenSongMixer)
                                 .padding(16.dp)
                                 .testTag("library_minimix_card")
@@ -389,13 +392,13 @@ fun LibraryScreen(
                                     modifier = Modifier
                                         .size(48.dp)
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(Color.White.copy(alpha = 0.14f)),
+                                        .background(palette.controlFill),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.GraphicEq,
                                         contentDescription = null,
-                                        tint = Color.White,
+                                        tint = palette.accentOnSurface,
                                         modifier = Modifier.size(25.dp)
                                     )
                                 }
@@ -404,19 +407,19 @@ fun LibraryScreen(
                                     Text(
                                         text = "Mezclar 2 canciones",
                                         style = MaterialTheme.typography.titleLarge,
-                                        color = Color.White
+                                        color = palette.textPrimary
                                     )
                                     Text(
                                         text = "Edita el punto de transición y mezcla como DJ",
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = Color.White.copy(alpha = 0.78f),
+                                        color = palette.textSecondary,
                                         maxLines = 2
                                     )
                                 }
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                                     contentDescription = null,
-                                    tint = Color.White.copy(alpha = 0.72f)
+                                    tint = palette.textTertiary
                                 )
                             }
                         }
@@ -435,7 +438,7 @@ fun LibraryScreen(
                                 .padding(horizontal = 3.dp)
                                 .size(width = if (selected) 14.dp else 6.dp, height = 6.dp)
                                 .clip(CircleShape)
-                                .background(if (selected) accent else Color.White.copy(alpha = 0.24f))
+                                .background(if (selected) accent else palette.textTertiary.copy(alpha = 0.40f))
                         )
                     }
                 }
@@ -454,7 +457,7 @@ fun LibraryScreen(
                             Text(
                                 text = "Artistas más escuchados",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = SonoraTextPrimary
+                                color = palette.textPrimary
                             )
                             Spacer(Modifier.height(6.dp))
                             FlowRow(
@@ -465,13 +468,13 @@ fun LibraryScreen(
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(12.dp))
-                                            .background(Color.White.copy(alpha = 0.08f))
+                                            .background(palette.controlFill)
                                             .padding(horizontal = 10.dp, vertical = 6.dp)
                                     ) {
                                         Text(
                                             text = "${artistStat.artist} (${artistStat.totalPlays}×)",
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = SonoraTextPrimary,
+                                            color = palette.textPrimary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -488,7 +491,7 @@ fun LibraryScreen(
                             Text(
                                 text = "Top canciones",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = SonoraTextPrimary
+                                color = palette.textPrimary
                             )
                             Spacer(Modifier.height(6.dp))
                             val haptics = LocalHapticFeedback.current
@@ -510,14 +513,14 @@ fun LibraryScreen(
                                     Text(
                                         text = "${idx + 1}",
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = accent,
+                                        color = palette.accentOnSurface,
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.width(22.dp)
                                     )
                                     Text(
                                         text = "${stat.track.title} • ${stat.track.artist}",
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = SonoraTextPrimary,
+                                        color = palette.textPrimary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f)
@@ -525,7 +528,7 @@ fun LibraryScreen(
                                     Text(
                                         text = "${stat.playCount}×",
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = accent
+                                        color = palette.accentOnSurface
                                     )
                                     IconButton(
                                         onClick = { onTrackMore(stat.track) },
@@ -537,7 +540,7 @@ fun LibraryScreen(
                                         Icon(
                                             imageVector = Icons.Rounded.MoreVert,
                                             contentDescription = "Más opciones para ${stat.track.title}",
-                                            tint = SonoraTextSecondary,
+                                            tint = palette.textSecondary,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -593,7 +596,7 @@ fun LibraryScreen(
                                     Icon(
                                         imageVector = Icons.Rounded.PlayArrow,
                                         contentDescription = "Reproducir Tus me gusta",
-                                        tint = SonoraTextPrimary
+                                        tint = palette.textPrimary
                                     )
                                 }
                             } else if (isSyncingYt) {
@@ -630,7 +633,7 @@ fun LibraryScreen(
                                     Icon(
                                         imageVector = Icons.Rounded.PlayArrow,
                                         contentDescription = "Reproducir descargas",
-                                        tint = SonoraTextPrimary
+                                        tint = palette.textPrimary
                                     )
                                 }
                             }
@@ -661,7 +664,7 @@ fun LibraryScreen(
                                     Icon(
                                         imageVector = Icons.Rounded.PlayArrow,
                                         contentDescription = "Reproducir música local",
-                                        tint = SonoraTextPrimary
+                                        tint = palette.textPrimary
                                     )
                                 }
                             }
@@ -688,8 +691,19 @@ fun LibraryScreen(
                         title = "Historial de escucha",
                         subtitle = "Todas tus reproducciones por fecha",
                         onClick = onOpenHistory,
-                        showDivider = false,
+                        showDivider = true,
                         modifier = Modifier.testTag("library_history_card")
+                    )
+
+                    // Estadísticas detalladas
+                    LibraryGroupedChevronRow(
+                        icon = Icons.Rounded.BarChart,
+                        iconTint = Color(0xFF30D158),
+                        title = "Estadísticas detalladas",
+                        subtitle = "Top canciones, artistas y racha diaria",
+                        onClick = onOpenStats,
+                        showDivider = false,
+                        modifier = Modifier.testTag("library_stats_card")
                     )
                 }
             }
@@ -703,7 +717,7 @@ fun LibraryScreen(
                     Text(
                         text = "Toca la estrella o el corazón en cualquier canción para guardarla aquí.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = SonoraTextSecondary,
+                        color = palette.textSecondary,
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp)
                     )
                 }
@@ -742,7 +756,7 @@ fun LibraryScreen(
                     Text(
                         text = "Usa el menú (⋮) en cualquier canción para descargarla y escucharla sin internet.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = SonoraTextSecondary,
+                        color = palette.textSecondary,
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp)
                     )
                 } else {
@@ -771,7 +785,7 @@ fun LibraryScreen(
                                         Icon(
                                             imageVector = Icons.Rounded.DeleteOutline,
                                             contentDescription = "Eliminar descarga",
-                                            tint = SonoraTextSecondary
+                                            tint = palette.textSecondary
                                         )
                                     }
                                 }
@@ -799,22 +813,22 @@ fun LibraryScreen(
                         ) {
                             OutlinedButton(
                                 onClick = { localFolderPicker.launch(null) },
-                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
+                                border = BorderStroke(1.dp, palette.hairline),
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(44.dp)
                                     .testTag("add_local_folder_button")
                             ) {
-                                Icon(Icons.Rounded.Add, contentDescription = null, tint = SonoraTextPrimary)
+                                Icon(Icons.Rounded.Add, contentDescription = null, tint = palette.textPrimary)
                                 Spacer(Modifier.width(6.dp))
-                                Text("Agregar carpeta", color = SonoraTextPrimary, maxLines = 1)
+                                Text("Agregar carpeta", color = palette.textPrimary, maxLines = 1)
                             }
                             if (settings.localFolderUris.isNotEmpty()) {
                                 OutlinedButton(
                                     onClick = { viewModel.rescanLocalFolders() },
                                     enabled = !isScanningLocal,
-                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
+                                    border = BorderStroke(1.dp, palette.hairline),
                                     shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier
                                         .height(44.dp)
@@ -827,9 +841,9 @@ fun LibraryScreen(
                                             strokeWidth = 2.dp
                                         )
                                     } else {
-                                        Icon(Icons.Rounded.Refresh, contentDescription = "Reescanear", tint = SonoraTextPrimary)
+                                        Icon(Icons.Rounded.Refresh, contentDescription = "Reescanear", tint = palette.textPrimary)
                                         Spacer(Modifier.width(4.dp))
-                                        Text("Reescanear", color = SonoraTextPrimary)
+                                        Text("Reescanear", color = palette.textPrimary)
                                     }
                                 }
                             }
@@ -865,9 +879,9 @@ fun LibraryScreen(
                                             }
                                         },
                                         colors = InputChipDefaults.inputChipColors(
-                                            containerColor = Color.White.copy(alpha = 0.08f),
-                                            labelColor = SonoraTextPrimary,
-                                            trailingIconColor = SonoraTextSecondary
+                                            containerColor = palette.controlFill,
+                                            labelColor = palette.textPrimary,
+                                            trailingIconColor = palette.textSecondary
                                         )
                                     )
                                 }
@@ -909,23 +923,23 @@ fun LibraryScreen(
                                 text = ytSyncError
                                     ?: "No se cargaron tus playlists o canciones de YouTube Music todavía.",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = SonoraTextPrimary
+                                color = palette.textPrimary
                             )
                             Spacer(Modifier.height(10.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(
                                     onClick = { viewModel.syncYouTubeLibrary() },
-                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
+                                    border = BorderStroke(1.dp, palette.hairline),
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
-                                    Text("Reintentar", color = SonoraTextPrimary)
+                                    Text("Reintentar", color = palette.textPrimary)
                                 }
                                 OutlinedButton(
                                     onClick = onOpenAuth,
-                                    border = BorderStroke(1.dp, accent.copy(alpha = 0.5f)),
+                                    border = BorderStroke(1.dp, palette.accentOnSurface.copy(alpha = 0.5f)),
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
-                                    Text("Reconectar cuenta", color = accent)
+                                    Text("Reconectar cuenta", color = palette.accentOnSurface)
                                 }
                             }
                         }
@@ -939,7 +953,7 @@ fun LibraryScreen(
                     Text(
                         text = "Tus playlists de YouTube Music",
                         style = MaterialTheme.typography.headlineMedium,
-                        color = SonoraTextPrimary,
+                        color = palette.textPrimary,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
                     )
                     LazyRow(
@@ -959,7 +973,7 @@ fun LibraryScreen(
                     Text(
                         text = "Álbumes y colecciones de YouTube",
                         style = MaterialTheme.typography.headlineMedium,
-                        color = SonoraTextPrimary,
+                        color = palette.textPrimary,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
                     )
                     LazyRow(
@@ -979,7 +993,7 @@ fun LibraryScreen(
                     Text(
                         text = "Artistas de tu biblioteca de YouTube",
                         style = MaterialTheme.typography.headlineMedium,
-                        color = SonoraTextPrimary,
+                        color = palette.textPrimary,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
                     )
                     LazyRow(
@@ -1014,19 +1028,19 @@ fun LibraryScreen(
                                 Text(
                                     text = "Música subida a YouTube Music",
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = SonoraTextPrimary
+                                    color = palette.textPrimary
                                 )
                                 Text(
                                     text = "${ytUploadedSongs.size} canciones en tu nube • ${if (showYtUploadsExpanded) "Ocultar" else "Ver canciones"}",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = SonoraTextSecondary
+                                    color = palette.textSecondary
                                 )
                             }
                             IconButton(
                                 onClick = { onPlayTrack(ytUploadedSongs.first(), ytUploadedSongs) },
                                 modifier = Modifier.minimumInteractiveComponentSize()
                             ) {
-                                Icon(Icons.Rounded.PlayArrow, contentDescription = "Reproducir música subida", tint = SonoraTextPrimary)
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = "Reproducir música subida", tint = palette.textPrimary)
                             }
                         }
                     }
@@ -1066,7 +1080,7 @@ fun LibraryScreen(
             Text(
                 text = "Tus playlists e importadas",
                 style = MaterialTheme.typography.headlineMedium,
-                color = SonoraTextPrimary,
+                color = palette.textPrimary,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
             )
         }
@@ -1097,12 +1111,12 @@ fun LibraryScreen(
                             Text(
                                 text = "Crea o importa tu primera playlist",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = SonoraTextPrimary
+                                color = palette.textPrimary
                             )
                             Text(
                                 text = "Organiza canciones o tráelas desde Spotify",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = SonoraTextSecondary
+                                color = palette.textSecondary
                             )
                         }
                     }
@@ -1139,7 +1153,7 @@ fun LibraryScreen(
                 Text(
                     text = "Álbumes y colecciones guardadas",
                     style = MaterialTheme.typography.headlineMedium,
-                    color = SonoraTextPrimary,
+                    color = palette.textPrimary,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
                 )
                 LazyRow(
@@ -1160,7 +1174,7 @@ fun LibraryScreen(
                 Text(
                     text = "Historial reciente",
                     style = MaterialTheme.typography.headlineMedium,
-                    color = SonoraTextPrimary,
+                    color = palette.textPrimary,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
                 )
                 GlassCard(
@@ -1216,6 +1230,7 @@ private fun LibraryGroupedChevronRow(
     modifier: Modifier = Modifier,
     trailingContent: @Composable () -> Unit = {}
 ) {
+    val palette = LocalSonoraPalette.current
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -1243,14 +1258,14 @@ private fun LibraryGroupedChevronRow(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = SonoraTextPrimary,
+                    color = palette.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = SonoraTextSecondary,
+                    color = palette.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1259,7 +1274,7 @@ private fun LibraryGroupedChevronRow(
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = null,
-                tint = Color.White.copy(alpha = 0.40f),
+                tint = palette.textTertiary,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -1267,7 +1282,7 @@ private fun LibraryGroupedChevronRow(
             HorizontalDivider(
                 modifier = Modifier.padding(start = 60.dp, end = 14.dp),
                 thickness = 0.5.dp,
-                color = Color.White.copy(alpha = 0.08f)
+                color = palette.hairline
             )
         }
     }
@@ -1281,6 +1296,7 @@ private fun PlaylistLibraryRow(
     onDelete: () -> Unit,
     showDivider: Boolean
 ) {
+    val palette = LocalSonoraPalette.current
     val count by viewModel.observePlaylistTrackCount(playlist.id).collectAsState(initial = 0)
     Column(
         modifier = Modifier
@@ -1316,7 +1332,7 @@ private fun PlaylistLibraryRow(
                 Text(
                     text = playlist.name,
                     style = MaterialTheme.typography.titleMedium,
-                    color = SonoraTextPrimary,
+                    color = palette.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1326,7 +1342,7 @@ private fun PlaylistLibraryRow(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = SonoraTextSecondary,
+                    color = palette.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1340,13 +1356,13 @@ private fun PlaylistLibraryRow(
                 Icon(
                     imageVector = Icons.Rounded.DeleteOutline,
                     contentDescription = "Eliminar playlist ${playlist.name}",
-                    tint = SonoraTextSecondary
+                    tint = palette.textSecondary
                 )
             }
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = null,
-                tint = Color.White.copy(alpha = 0.40f),
+                tint = palette.textTertiary,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -1354,7 +1370,7 @@ private fun PlaylistLibraryRow(
             HorizontalDivider(
                 modifier = Modifier.padding(start = 74.dp, end = 12.dp),
                 thickness = 0.5.dp,
-                color = Color.White.copy(alpha = 0.08f)
+                color = palette.hairline
             )
         }
     }

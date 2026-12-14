@@ -58,7 +58,6 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
-import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MotionPhotosAuto
 import androidx.compose.material.icons.rounded.Pause
@@ -138,11 +137,7 @@ import com.example.ui.theme.LocalSonoraAccent
 import com.example.ui.theme.LocalSonoraAccentSecondary
 import com.example.ui.theme.LocalSonoraGlassStyle
 import com.example.ui.theme.LocalSonoraPalette
-import com.example.ui.theme.SonoraBackground
-import com.example.ui.theme.SonoraGlassBorderBottom
-import com.example.ui.theme.SonoraGlassBorderTop
 import com.example.ui.theme.SonoraSwitchActive
-import com.example.ui.theme.SonoraTextPrimary
 import com.example.ui.theme.computeDominantTopColor
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.composed
@@ -152,8 +147,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.SonoraTextSecondary
-import com.example.ui.theme.SonoraTextTertiary
 import com.example.ui.viewmodel.TrackOptionsMetadataState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -323,7 +316,7 @@ fun GlassCard(
         Modifier.clickable(onClick = onClick)
     } else Modifier
     val borderMod = if (borderWidth > 0.dp) {
-        Modifier.border(BorderStroke(borderWidth, Color.White.copy(alpha = 0.10f)), shape)
+        Modifier.border(BorderStroke(borderWidth, palette.hairline), shape)
     } else Modifier
 
     Column(
@@ -357,11 +350,12 @@ fun SonoraArtwork(
                 .build()
         }
     }
+    val palette = LocalSonoraPalette.current
     val shape = if (isCircular) CircleShape else RoundedCornerShape(cornerRadius)
     Box(
         modifier = modifier
             .clip(shape)
-            .background(Color.White.copy(alpha = 0.06f))
+            .background(palette.controlFill)
     ) {
         AsyncImage(
             model = imageRequest,
@@ -383,8 +377,10 @@ fun SonoraIosSwitch(
     modifier: Modifier = Modifier,
     enabled: Boolean = true
 ) {
+    val palette = LocalSonoraPalette.current
+    val uncheckedTrack = if (palette.isDark) Color.White.copy(alpha = 0.22f) else Color(0x38111216)
     val trackColor by animateColorAsState(
-        targetValue = if (checked) SonoraSwitchActive else Color.White.copy(alpha = 0.22f),
+        targetValue = if (checked) SonoraSwitchActive else uncheckedTrack,
         animationSpec = tween(220),
         label = "ios_switch_track"
     )
@@ -418,7 +414,8 @@ fun SonoraIosSwitch(
 
 @Composable
 fun SonoraLogoGlassBadge(modifier: Modifier = Modifier) {
-    val accent = LocalSonoraAccent.current
+    val palette = LocalSonoraPalette.current
+    val accent = palette.accentOnSurface
     Box(
         modifier = modifier.sonoraLiquidGlassSurface(
             shape = RoundedCornerShape(50),
@@ -462,7 +459,7 @@ fun SonoraLogoGlassBadge(modifier: Modifier = Modifier) {
                     fontWeight = FontWeight.Bold,
                     letterSpacing = (-0.2).sp
                 ),
-                color = SonoraTextPrimary
+                color = palette.textPrimary
             )
         }
     }
@@ -527,7 +524,8 @@ fun TrackRowItem(
     indexLabel: String? = null,
     showDivider: Boolean = false
 ) {
-    val accent = LocalSonoraAccent.current
+    val palette = LocalSonoraPalette.current
+    val accent = palette.accentOnSurface
     val haptics = LocalHapticFeedback.current
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -551,7 +549,7 @@ fun TrackRowItem(
                 Text(
                     text = indexLabel,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (isPlayingCurrent) accent else SonoraTextTertiary,
+                    color = if (isPlayingCurrent) accent else palette.textTertiary,
                     modifier = Modifier.width(26.dp)
                 )
             }
@@ -582,7 +580,7 @@ fun TrackRowItem(
                 Text(
                     text = track.title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = if (isPlayingCurrent) accent else SonoraTextPrimary,
+                    color = if (isPlayingCurrent) accent else palette.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -594,7 +592,7 @@ fun TrackRowItem(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = SonoraTextSecondary,
+                    color = palette.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -605,7 +603,7 @@ fun TrackRowItem(
                 Text(
                     text = track.durationText,
                     style = MaterialTheme.typography.labelSmall,
-                    color = SonoraTextTertiary
+                    color = palette.textTertiary
                 )
             }
 
@@ -618,7 +616,7 @@ fun TrackRowItem(
                 Icon(
                     imageVector = Icons.Rounded.MoreVert,
                     contentDescription = "Más opciones para ${track.title}",
-                    tint = SonoraTextSecondary
+                    tint = palette.textSecondary
                 )
             }
         }
@@ -628,7 +626,7 @@ fun TrackRowItem(
                     start = if (indexLabel != null) 100.dp else 74.dp,
                     end = 12.dp
                 ),
-                color = Color.White.copy(alpha = 0.08f)
+                color = palette.hairline
             )
         }
     }
@@ -641,6 +639,7 @@ fun BrowseCardItem(
     modifier: Modifier = Modifier,
     width: Dp = 156.dp
 ) {
+    val palette = LocalSonoraPalette.current
     val isArtist = card.kind == ItemKind.ARTIST
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -678,7 +677,7 @@ fun BrowseCardItem(
         Text(
             text = card.title,
             style = MaterialTheme.typography.labelLarge,
-            color = SonoraTextPrimary,
+            color = palette.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -687,7 +686,7 @@ fun BrowseCardItem(
             Text(
                 text = card.subtitle,
                 style = MaterialTheme.typography.bodyMedium,
-                color = SonoraTextSecondary,
+                color = palette.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -702,11 +701,11 @@ fun MiniPlayerBar(
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit = {},
-    isDjLiveActive: Boolean = false,
     modifier: Modifier = Modifier,
     compact: Boolean = false
 ) {
     val track = playbackState.currentTrack ?: return
+    val palette = LocalSonoraPalette.current
     val progress = if (playbackState.durationMs > 0L) {
         (playbackState.positionMs.toFloat() / playbackState.durationMs.toFloat()).coerceIn(0f, 1f)
     } else 0f
@@ -764,43 +763,24 @@ fun MiniPlayerBar(
             )
             Spacer(modifier = Modifier.width(if (compact) 8.dp else 12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = track.title,
-                        style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium,
-                        color = SonoraTextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (isDjLiveActive && !compact) {
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = LocalSonoraAccent.current.copy(alpha = 0.26f)
-                        ) {
-                            Text(
-                                text = "DJ",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
-                            )
-                        }
-                    }
-                }
+                Text(
+                    text = track.title,
+                    style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium,
+                    color = palette.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
                 if (!compact) {
                     Text(
                         text = track.artist,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = SonoraTextSecondary,
+                        color = palette.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
             }
-            val accent = LocalSonoraAccent.current
+            val accent = palette.accentOnSurface
             if (playbackState.isBuffering) {
                 CircularProgressIndicator(
                     modifier = Modifier
@@ -819,7 +799,7 @@ fun MiniPlayerBar(
                     Icon(
                         imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         contentDescription = if (playbackState.isPlaying) "Pausar" else "Reproducir",
-                        tint = SonoraTextPrimary,
+                        tint = palette.textPrimary,
                         modifier = Modifier.size(if (compact) 22.dp else 28.dp)
                     )
                 }
@@ -833,7 +813,7 @@ fun MiniPlayerBar(
                 Icon(
                     imageVector = Icons.Rounded.FastForward,
                     contentDescription = "Siguiente canción",
-                    tint = SonoraTextPrimary,
+                    tint = palette.textPrimary,
                     modifier = Modifier.size(if (compact) 21.dp else 26.dp)
                 )
             }
@@ -844,8 +824,8 @@ fun MiniPlayerBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(2.dp),
-                color = LocalSonoraAccent.current,
-                trackColor = Color.White.copy(alpha = 0.10f)
+                color = palette.accentOnSurface,
+                trackColor = palette.controlFill
             )
         }
     }
@@ -857,6 +837,7 @@ fun ErrorStateGlass(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalSonoraPalette.current
     GlassCard(
         modifier = modifier
             .fillMaxWidth()
@@ -873,16 +854,19 @@ fun ErrorStateGlass(
             Text(
                 text = "Sin conexión al catálogo",
                 style = MaterialTheme.typography.titleLarge,
-                color = SonoraTextPrimary
+                color = palette.textPrimary
             )
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodyMedium,
-                color = SonoraTextSecondary
+                color = palette.textSecondary
             )
             Button(
                 onClick = onRetry,
-                colors = ButtonDefaults.buttonColors(containerColor = LocalSonoraAccent.current),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = palette.buttonAccent,
+                    contentColor = palette.onAccent
+                ),
                 modifier = Modifier.testTag("retry_button")
             ) {
                 Icon(Icons.Rounded.Refresh, contentDescription = null)
@@ -899,12 +883,10 @@ data class NowPlayingMenuActions(
     val autoMixEnabled: Boolean,
     val shuffleEnabled: Boolean,
     val repeatMode: PlayerRepeatMode,
-    val djLiveActive: Boolean,
     val onToggleAnimatedArtwork: (Boolean) -> Unit,
     val onToggleAutoMix: (Boolean) -> Unit,
     val onToggleShuffle: () -> Unit,
     val onCycleRepeat: () -> Unit,
-    val onOpenVoiceDj: () -> Unit,
     val onOpenDrivingMode: () -> Unit,
     val onOpenEqualizer: () -> Unit,
     val onOpenAudioOutput: () -> Unit
@@ -943,7 +925,8 @@ fun TrackOptionsSheet(
     onRemoveFromPlaylist: (() -> Unit)? = null,
     onRemoveFromQueue: (() -> Unit)? = null
 ) {
-    val accent = LocalSonoraAccent.current
+    val palette = LocalSonoraPalette.current
+    val accent = palette.accentOnSurface
     var showArtistPicker by remember(track.videoId) { mutableStateOf(false) }
 
     val isYouTubeTrack = !track.isLocal && !track.videoId.startsWith("local_") && track.videoId.isNotBlank()
@@ -991,14 +974,14 @@ fun TrackOptionsSheet(
                     Text(
                         text = track.title,
                         style = MaterialTheme.typography.titleLarge,
-                        color = SonoraTextPrimary,
+                        color = palette.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = track.artist,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = SonoraTextSecondary,
+                        color = palette.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1006,7 +989,7 @@ fun TrackOptionsSheet(
             }
 
             Spacer(Modifier.height(16.dp))
-            HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+            HorizontalDivider(color = palette.hairline)
             Spacer(Modifier.height(8.dp))
 
             // 1. Reproducir a continuación
@@ -1056,7 +1039,7 @@ fun TrackOptionsSheet(
             // 5. Me gusta / Quitar de Me gusta
             SheetActionRow(
                 icon = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                iconTint = if (isLiked) accent else SonoraTextPrimary,
+                iconTint = if (isLiked) accent else palette.textPrimary,
                 label = if (isLiked) "Quitar de Me gusta" else "Me gusta",
                 tag = "sheet_like_button",
                 onClick = {
@@ -1067,7 +1050,7 @@ fun TrackOptionsSheet(
             // 6. No me gusta / Quitar No me gusta
             SheetActionRow(
                 icon = if (isDisliked) Icons.Rounded.ThumbDown else Icons.Rounded.ThumbDownOffAlt,
-                iconTint = if (isDisliked) accent else SonoraTextPrimary,
+                iconTint = if (isDisliked) accent else palette.textPrimary,
                 label = if (isDisliked) "Quitar No me gusta" else "No me gusta",
                 tag = "sheet_dislike_button",
                 onClick = {
@@ -1082,7 +1065,7 @@ fun TrackOptionsSheet(
                     downloadProgress != null -> Icons.Rounded.DownloadDone
                     else -> Icons.Rounded.Download
                 },
-                iconTint = if (isDownloaded) accent else SonoraTextPrimary,
+                iconTint = if (isDownloaded) accent else palette.textPrimary,
                 label = when {
                     isDownloaded -> "Eliminar descarga"
                     downloadProgress != null -> "Descargando (${(downloadProgress * 100).toInt()}%)..."
@@ -1174,18 +1157,18 @@ fun TrackOptionsSheet(
             // 11b. Opciones de reproducción movidas al menú del reproductor
             if (nowPlayingActions != null) {
                 HorizontalDivider(
-                    color = Color.White.copy(alpha = 0.08f),
+                    color = palette.hairline,
                     modifier = Modifier.padding(vertical = 6.dp)
                 )
                 Text(
                     text = "Reproductor y sonido",
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = SonoraTextSecondary,
+                    color = palette.textSecondary,
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
                 )
                 SheetActionRow(
                     icon = Icons.Rounded.MotionPhotosAuto,
-                    iconTint = if (nowPlayingActions.animatedArtworkEnabled) accent else SonoraTextPrimary,
+                    iconTint = if (nowPlayingActions.animatedArtworkEnabled) accent else palette.textPrimary,
                     label = "Portada animada",
                     subtitle = nowPlayingActions.canvasStatusText.ifBlank {
                         if (nowPlayingActions.animatedArtworkEnabled) "Activada (toca para desactivar)" else "Sin portada animada — Desactivado"
@@ -1198,7 +1181,7 @@ fun TrackOptionsSheet(
                 )
                 SheetActionRow(
                     icon = Icons.Rounded.AutoAwesome,
-                    iconTint = if (nowPlayingActions.autoMixEnabled) accent else SonoraTextPrimary,
+                    iconTint = if (nowPlayingActions.autoMixEnabled) accent else palette.textPrimary,
                     label = if (nowPlayingActions.autoMixEnabled) "AutoMix: Activado" else "AutoMix: Desactivado",
                     tag = "sheet_toggle_automix_button",
                     onClick = {
@@ -1208,7 +1191,7 @@ fun TrackOptionsSheet(
                 )
                 SheetActionRow(
                     icon = Icons.Rounded.Shuffle,
-                    iconTint = if (nowPlayingActions.shuffleEnabled) accent else SonoraTextPrimary,
+                    iconTint = if (nowPlayingActions.shuffleEnabled) accent else palette.textPrimary,
                     label = if (nowPlayingActions.shuffleEnabled) "Aleatorio: Activado" else "Aleatorio: Desactivado",
                     tag = "now_playing_shuffle_button",
                     onClick = {
@@ -1218,7 +1201,7 @@ fun TrackOptionsSheet(
                 )
                 SheetActionRow(
                     icon = if (nowPlayingActions.repeatMode == PlayerRepeatMode.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-                    iconTint = if (nowPlayingActions.repeatMode != PlayerRepeatMode.OFF) accent else SonoraTextPrimary,
+                    iconTint = if (nowPlayingActions.repeatMode != PlayerRepeatMode.OFF) accent else palette.textPrimary,
                     label = when (nowPlayingActions.repeatMode) {
                         PlayerRepeatMode.OFF -> "Repetir: Desactivado"
                         PlayerRepeatMode.ALL -> "Repetir: Toda la cola"
@@ -1228,16 +1211,6 @@ fun TrackOptionsSheet(
                     onClick = {
                         nowPlayingActions.onCycleRepeat()
                         onDismiss()
-                    }
-                )
-                SheetActionRow(
-                    icon = Icons.Rounded.Mic,
-                    iconTint = if (nowPlayingActions.djLiveActive) accent else SonoraTextPrimary,
-                    label = "DJ Sony por voz",
-                    tag = "sheet_voice_dj_button",
-                    onClick = {
-                        onDismiss()
-                        nowPlayingActions.onOpenVoiceDj()
                     }
                 )
                 SheetActionRow(
@@ -1272,7 +1245,7 @@ fun TrackOptionsSheet(
             // 12. Al final: Quitar de esta playlist / Quitar de la cola
             if (canRemoveFromPlaylist && onRemoveFromPlaylist != null) {
                 HorizontalDivider(
-                    color = Color.White.copy(alpha = 0.08f),
+                    color = palette.hairline,
                     modifier = Modifier.padding(vertical = 4.dp)
                 )
                 SheetActionRow(
@@ -1288,7 +1261,7 @@ fun TrackOptionsSheet(
             }
             if (canRemoveFromQueue && onRemoveFromQueue != null) {
                 HorizontalDivider(
-                    color = Color.White.copy(alpha = 0.08f),
+                    color = palette.hairline,
                     modifier = Modifier.padding(vertical = 4.dp)
                 )
                 SheetActionRow(
@@ -1308,9 +1281,9 @@ fun TrackOptionsSheet(
     if (showArtistPicker && onOpenArtist != null) {
         AlertDialog(
             onDismissRequest = { showArtistPicker = false },
-            containerColor = Color(0xFF1A1A26),
-            titleContentColor = SonoraTextPrimary,
-            textContentColor = SonoraTextSecondary,
+            containerColor = palette.elevated,
+            titleContentColor = palette.textPrimary,
+            textContentColor = palette.textSecondary,
             title = {
                 Text(
                     text = "Elegir artista",
@@ -1343,7 +1316,7 @@ fun TrackOptionsSheet(
                             Text(
                                 text = credit.name,
                                 style = MaterialTheme.typography.bodyLarge,
-                                color = SonoraTextPrimary
+                                color = palette.textPrimary
                             )
                         }
                     }
@@ -1364,11 +1337,13 @@ private fun SheetActionRow(
     label: String,
     tag: String,
     subtitle: String? = null,
-    iconTint: Color = SonoraTextPrimary,
+    iconTint: Color? = null,
     enabled: Boolean = true,
     isLoading: Boolean = false,
     onClick: () -> Unit
 ) {
+    val palette = LocalSonoraPalette.current
+    val resolvedTint = iconTint ?: palette.textPrimary
     val contentAlpha = if (enabled) 1f else 0.55f
     Row(
         modifier = Modifier
@@ -1382,7 +1357,7 @@ private fun SheetActionRow(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = iconTint.copy(alpha = contentAlpha),
+            tint = resolvedTint.copy(alpha = contentAlpha),
             modifier = Modifier.size(24.dp)
         )
         Spacer(Modifier.width(16.dp))
@@ -1390,14 +1365,14 @@ private fun SheetActionRow(
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodyLarge,
-                color = SonoraTextPrimary.copy(alpha = contentAlpha)
+                color = palette.textPrimary.copy(alpha = contentAlpha)
             )
             if (!subtitle.isNullOrBlank()) {
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = SonoraTextSecondary.copy(alpha = contentAlpha),
+                    color = palette.textSecondary.copy(alpha = contentAlpha),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1410,7 +1385,7 @@ private fun SheetActionRow(
                     .size(16.dp)
                     .testTag("${tag}_loading"),
                 strokeWidth = 2.dp,
-                color = LocalSonoraAccent.current
+                color = palette.accentOnSurface
             )
         }
     }
@@ -1426,6 +1401,7 @@ fun AddToPlaylistSheet(
     onCreatePlaylistWithTrack: (String) -> Unit
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
+    val palette = LocalSonoraPalette.current
 
     SonoraLiquidModalSheet(
         onDismissRequest = onDismiss
@@ -1439,10 +1415,10 @@ fun AddToPlaylistSheet(
             Text(
                 text = "Agregar a playlist",
                 style = MaterialTheme.typography.headlineMedium,
-                color = SonoraTextPrimary
+                color = palette.textPrimary
             )
             Spacer(Modifier.height(12.dp))
-            val accent = LocalSonoraAccent.current
+            val accent = palette.accentOnSurface
             GlassCard(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1490,7 +1466,7 @@ fun AddToPlaylistSheet(
                             Text(
                                 text = pl.name,
                                 style = MaterialTheme.typography.titleMedium,
-                                color = SonoraTextPrimary
+                                color = palette.textPrimary
                             )
                         }
                     }
@@ -1516,15 +1492,16 @@ fun CreatePlaylistDialog(
     onDismiss: () -> Unit,
     onConfirm: (String, String) -> Unit
 ) {
-    val accent = LocalSonoraAccent.current
+    val palette = LocalSonoraPalette.current
+    val accent = palette.accentOnSurface
     var name by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF1B1B24),
-        titleContentColor = SonoraTextPrimary,
-        textContentColor = SonoraTextSecondary,
+        containerColor = palette.elevated,
+        titleContentColor = palette.textPrimary,
+        textContentColor = palette.textSecondary,
         title = {
             Text("Nueva playlist", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         },
@@ -1536,8 +1513,12 @@ fun CreatePlaylistDialog(
                     label = { Text("Nombre de la playlist") },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = palette.textPrimary,
+                        unfocusedTextColor = palette.textPrimary,
                         focusedBorderColor = accent,
+                        unfocusedBorderColor = palette.hairline,
                         focusedLabelColor = accent,
+                        unfocusedLabelColor = palette.textSecondary,
                         cursorColor = accent
                     ),
                     modifier = Modifier
@@ -1550,8 +1531,12 @@ fun CreatePlaylistDialog(
                     label = { Text("Descripción (opcional)") },
                     maxLines = 2,
                     colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = palette.textPrimary,
+                        unfocusedTextColor = palette.textPrimary,
                         focusedBorderColor = accent,
+                        unfocusedBorderColor = palette.hairline,
                         focusedLabelColor = accent,
+                        unfocusedLabelColor = palette.textSecondary,
                         cursorColor = accent
                     ),
                     modifier = Modifier
@@ -1564,7 +1549,10 @@ fun CreatePlaylistDialog(
             Button(
                 onClick = { onConfirm(name, description) },
                 enabled = name.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(containerColor = accent),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = palette.buttonAccent,
+                    contentColor = palette.onAccent
+                ),
                 modifier = Modifier.testTag("confirm_create_playlist")
             ) {
                 Text("Crear")
@@ -1572,7 +1560,7 @@ fun CreatePlaylistDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancelar", color = SonoraTextSecondary)
+                Text("Cancelar", color = palette.textSecondary)
             }
         }
     )
@@ -1584,7 +1572,8 @@ fun StatsForNerdsDialog(
     track: Track?,
     onDismiss: () -> Unit
 ) {
-    val accent = LocalSonoraAccent.current
+    val palette = LocalSonoraPalette.current
+    val accent = palette.accentOnSurface
     val rows = remember(stats, track) {
         listOf(
             "ID de pista" to (track?.videoId ?: stats.videoId).ifBlank { "--" },
@@ -1603,9 +1592,9 @@ fun StatsForNerdsDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF151520),
-        titleContentColor = SonoraTextPrimary,
-        textContentColor = SonoraTextSecondary,
+        containerColor = palette.elevated,
+        titleContentColor = palette.textPrimary,
+        textContentColor = palette.textSecondary,
         title = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -1622,7 +1611,7 @@ fun StatsForNerdsDialog(
                         Text(
                             text = track.title,
                             style = MaterialTheme.typography.bodySmall,
-                            color = SonoraTextSecondary,
+                            color = palette.textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1641,13 +1630,13 @@ fun StatsForNerdsDialog(
                         Text(
                             text = label,
                             style = MaterialTheme.typography.bodySmall,
-                            color = SonoraTextTertiary,
+                            color = palette.textTertiary,
                             modifier = Modifier.weight(0.45f)
                         )
                         Text(
                             text = value,
                             style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFamily),
-                            color = SonoraTextPrimary,
+                            color = palette.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(0.55f)

@@ -130,7 +130,7 @@ fun SettingsAudioQualityPage(
                                     border = null,
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = accent.copy(alpha = 0.24f),
-                                        selectedLabelColor = SonoraTextPrimary,
+                                        selectedLabelColor = palette.textPrimary,
                                         containerColor = palette.elevated,
                                         labelColor = palette.textSecondary
                                     ),
@@ -164,7 +164,7 @@ fun SettingsAudioQualityPage(
                                 Text(
                                     text = "Fundido (Crossfade)",
                                     style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                                    color = SonoraTextPrimary
+                                    color = palette.textPrimary
                                 )
                                 Text(
                                     text = when {
@@ -173,7 +173,7 @@ fun SettingsAudioQualityPage(
                                         else -> "Entra suave ${settings.crossfadeSeconds}s antes de terminar"
                                     },
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = if (settings.crossfadeSeconds != 0) accent else SonoraTextSecondary
+                                    color = if (settings.crossfadeSeconds != 0) palette.accentOnSurface else palette.textSecondary
                                 )
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -183,10 +183,10 @@ fun SettingsAudioQualityPage(
                                     label = { Text("Off") },
                                     border = null,
                                     colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = Color.White.copy(alpha = 0.18f),
-                                        selectedLabelColor = SonoraTextPrimary,
+                                        selectedContainerColor = palette.controlFill,
+                                        selectedLabelColor = palette.textPrimary,
                                         containerColor = palette.elevated,
-                                        labelColor = SonoraTextSecondary
+                                        labelColor = palette.textSecondary
                                     ),
                                     modifier = Modifier.testTag("crossfade_off_chip")
                                 )
@@ -197,9 +197,9 @@ fun SettingsAudioQualityPage(
                                     border = null,
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = accent.copy(alpha = 0.24f),
-                                        selectedLabelColor = SonoraTextPrimary,
+                                        selectedLabelColor = palette.textPrimary,
                                         containerColor = palette.elevated,
-                                        labelColor = SonoraTextSecondary
+                                        labelColor = palette.textSecondary
                                     ),
                                     modifier = Modifier.testTag("crossfade_auto_chip")
                                 )
@@ -292,9 +292,9 @@ fun SettingsAudioQualityPage(
                                         border = null,
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = accent.copy(alpha = 0.24f),
-                                            selectedLabelColor = SonoraTextPrimary,
+                                            selectedLabelColor = palette.textPrimary,
                                             containerColor = palette.elevated,
-                                            labelColor = SonoraTextSecondary
+                                            labelColor = palette.textSecondary
                                         ),
                                         modifier = Modifier.testTag("eq_preset_${preset.name}")
                                     )
@@ -305,17 +305,17 @@ fun SettingsAudioQualityPage(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("Refuerzo de graves", style = MaterialTheme.typography.bodyMedium, color = SonoraTextPrimary)
-                                Text("${settings.bassBoostStrength / 10}%", style = MaterialTheme.typography.labelLarge, color = accent)
+                                Text("Refuerzo de graves", style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary)
+                                Text("${settings.bassBoostStrength / 10}%", style = MaterialTheme.typography.labelLarge, color = palette.accentOnSurface)
                             }
                             Slider(
                                 value = settings.bassBoostStrength.toFloat(),
                                 onValueChange = { viewModel.setBassBoostStrength(it.toInt()) },
                                 valueRange = 0f..1000f,
                                 colors = SliderDefaults.colors(
-                                    thumbColor = Color.White,
+                                    thumbColor = accent,
                                     activeTrackColor = accent,
-                                    inactiveTrackColor = Color.White.copy(alpha = 0.16f)
+                                    inactiveTrackColor = palette.controlFill
                                 ),
                                 modifier = Modifier.testTag("bass_boost_slider")
                             )
@@ -376,43 +376,43 @@ fun SettingsAudioQualityPage(
                                 Text(
                                     text = "Velocidad y tono",
                                     style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                                    color = SonoraTextPrimary
+                                    color = palette.textPrimary
                                 )
                             }
                             if (abs(settings.playbackSpeed - 1.0f) > 0.02f || abs(settings.playbackPitch - 1.0f) > 0.02f) {
                                 TextButton(onClick = { viewModel.resetSpeedAndPitch() }) {
-                                    Text("Restablecer", color = accent)
+                                    Text("Restablecer", color = palette.accentOnSurface)
                                 }
                             }
                         }
                         Spacer(Modifier.height(6.dp))
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Velocidad", style = MaterialTheme.typography.bodyMedium, color = SonoraTextPrimary)
-                            Text("${"%.2f".format(settings.playbackSpeed)}×", style = MaterialTheme.typography.labelLarge, color = accent)
+                            Text("Velocidad", style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary)
+                            Text("${"%.2f".format(settings.playbackSpeed)}×", style = MaterialTheme.typography.labelLarge, color = palette.accentOnSurface)
                         }
                         Slider(
                             value = settings.playbackSpeed,
                             onValueChange = { viewModel.setPlaybackSpeed((it * 20f).roundToInt() / 20f) },
                             valueRange = 0.5f..2.0f,
                             colors = SliderDefaults.colors(
-                                thumbColor = Color.White,
+                                thumbColor = accent,
                                 activeTrackColor = accent,
-                                inactiveTrackColor = Color.White.copy(alpha = 0.16f)
+                                inactiveTrackColor = palette.controlFill
                             ),
                             modifier = Modifier.testTag("settings_speed_slider")
                         )
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Tono (Pitch)", style = MaterialTheme.typography.bodyMedium, color = SonoraTextPrimary)
-                            Text("${"%.2f".format(settings.playbackPitch)}×", style = MaterialTheme.typography.labelLarge, color = accent)
+                            Text("Tono (Pitch)", style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary)
+                            Text("${"%.2f".format(settings.playbackPitch)}×", style = MaterialTheme.typography.labelLarge, color = palette.accentOnSurface)
                         }
                         Slider(
                             value = settings.playbackPitch,
                             onValueChange = { viewModel.setPlaybackPitch((it * 20f).roundToInt() / 20f) },
                             valueRange = 0.5f..2.0f,
                             colors = SliderDefaults.colors(
-                                thumbColor = Color.White,
+                                thumbColor = accent,
                                 activeTrackColor = accent,
-                                inactiveTrackColor = Color.White.copy(alpha = 0.16f)
+                                inactiveTrackColor = palette.controlFill
                             ),
                             modifier = Modifier.testTag("settings_pitch_slider")
                         )
@@ -432,20 +432,20 @@ fun SettingsAudioQualityPage(
                                 Text(
                                     text = "Temporizador de apagado",
                                     style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                                    color = SonoraTextPrimary
+                                    color = palette.textPrimary
                                 )
                             }
                             if (sleepTimerRemainingSec != null) {
                                 Text(
                                     text = "%d:%02d".format(sleepTimerRemainingSec / 60, sleepTimerRemainingSec % 60),
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = accent
+                                    color = palette.accentOnSurface
                                 )
                             } else if (sleepAfterCurrentTrack) {
                                 Text(
                                     text = "Al terminar pista",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = accent
+                                    color = palette.accentOnSurface
                                 )
                             }
                         }
@@ -471,9 +471,9 @@ fun SettingsAudioQualityPage(
                                     border = null,
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = accent.copy(alpha = 0.24f),
-                                        selectedLabelColor = SonoraTextPrimary,
+                                        selectedLabelColor = palette.textPrimary,
                                         containerColor = palette.elevated,
-                                        labelColor = SonoraTextSecondary
+                                        labelColor = palette.textSecondary
                                     ),
                                     modifier = Modifier.testTag("sleep_chip_${minutes ?: 0}")
                                 )
@@ -492,9 +492,9 @@ fun SettingsAudioQualityPage(
                                 border = null,
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = accent.copy(alpha = 0.24f),
-                                    selectedLabelColor = SonoraTextPrimary,
+                                    selectedLabelColor = palette.textPrimary,
                                     containerColor = palette.elevated,
-                                    labelColor = SonoraTextSecondary
+                                    labelColor = palette.textSecondary
                                 ),
                                 modifier = Modifier.testTag("sleep_chip_after_track")
                             )

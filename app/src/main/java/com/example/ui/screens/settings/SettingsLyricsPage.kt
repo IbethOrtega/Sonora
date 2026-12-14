@@ -93,27 +93,27 @@ fun SettingsLyricsPage(
                                 .heightIn(min = 48.dp)
                                 .testTag("lyrics_offset_minus_button")
                         ) {
-                            Icon(Icons.Rounded.Remove, contentDescription = "Restar 100 ms", tint = SonoraTextPrimary, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Rounded.Remove, contentDescription = "Restar 100 ms", tint = palette.textPrimary, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("100 ms", color = SonoraTextPrimary)
+                            Text("100 ms", color = palette.textPrimary)
                         }
                         Text(
                             text = if (offsetMs > 0) "+${offsetMs} ms" else "${offsetMs} ms",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = if (offsetMs == 0L) SonoraTextPrimary else accent,
+                            color = if (offsetMs == 0L) palette.textPrimary else palette.accentOnSurface,
                             modifier = Modifier.testTag("lyrics_offset_value_text")
                         )
                         OutlinedButton(
                             onClick = { viewModel.adjustLyricsOffsetMs(100L) },
                             shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.16f)),
+                            border = BorderStroke(0.5.dp, palette.hairline),
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .testTag("lyrics_offset_plus_button")
                         ) {
-                            Icon(Icons.Rounded.Add, contentDescription = "Sumar 100 ms", tint = SonoraTextPrimary, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Rounded.Add, contentDescription = "Sumar 100 ms", tint = palette.textPrimary, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("100 ms", color = SonoraTextPrimary)
+                            Text("100 ms", color = palette.textPrimary)
                         }
                     }
                     if (offsetMs != 0L) {
@@ -125,7 +125,7 @@ fun SettingsLyricsPage(
                             },
                             modifier = Modifier.align(Alignment.End)
                         ) {
-                            Text("Restablecer a 0 ms", color = accent)
+                            Text("Restablecer a 0 ms", color = palette.accentOnSurface)
                         }
                     }
                 }

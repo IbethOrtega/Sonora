@@ -48,8 +48,7 @@ import com.example.model.EqPreset
 import com.example.model.SonoraSettings
 import com.example.ui.components.GlassCard
 import com.example.ui.theme.LocalSonoraAccent
-import com.example.ui.theme.SonoraTextPrimary
-import com.example.ui.theme.SonoraTextSecondary
+import com.example.ui.theme.LocalSonoraPalette
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -79,6 +78,8 @@ fun QuickEqualizerSheet(
     onOpenStatsForNerds: () -> Unit
 ) {
     val accent = LocalSonoraAccent.current
+    val palette = LocalSonoraPalette.current
+    val sheetAccent = palette.accentOnSurface
     com.example.ui.components.SonoraLiquidModalSheet(
         onDismissRequest = onDismiss
     ) {
@@ -106,8 +107,8 @@ fun QuickEqualizerSheet(
                 ) {
                     Icon(Icons.Rounded.SurroundSound, contentDescription = null, tint = accent)
                     Column {
-                        Text("Dolby Atmos", style = MaterialTheme.typography.bodyLarge, color = SonoraTextPrimary)
-                        Text("Sonido envolvente y escena multidimensional", style = MaterialTheme.typography.bodySmall, color = SonoraTextSecondary)
+                        Text("Dolby Atmos", style = MaterialTheme.typography.bodyLarge, color = palette.textPrimary)
+                        Text("Sonido envolvente y escena multidimensional", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
                     }
                 }
                 Switch(
@@ -134,8 +135,8 @@ fun QuickEqualizerSheet(
                 ) {
                     Icon(Icons.Rounded.SpatialAudio, contentDescription = null, tint = accent)
                     Column {
-                        Text("Audio Espacial", style = MaterialTheme.typography.bodyLarge, color = SonoraTextPrimary)
-                        Text("Amplitud acústica 360°", style = MaterialTheme.typography.bodySmall, color = SonoraTextSecondary)
+                        Text("Audio Espacial", style = MaterialTheme.typography.bodyLarge, color = palette.textPrimary)
+                        Text("Amplitud acústica 360°", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
                     }
                 }
                 Switch(
@@ -159,7 +160,7 @@ fun QuickEqualizerSheet(
                     ) {
                         Icon(Icons.Rounded.SwapHoriz, contentDescription = null, tint = accent)
                         Column {
-                            Text("Fundido (Crossfade)", style = MaterialTheme.typography.bodyLarge, color = SonoraTextPrimary)
+                            Text("Fundido (Crossfade)", style = MaterialTheme.typography.bodyLarge, color = palette.textPrimary)
                             Text(
                                 text = when {
                                     settings.crossfadeSeconds < 0 -> "Automático inteligente entre pistas"
@@ -167,7 +168,7 @@ fun QuickEqualizerSheet(
                                     else -> "Mezcla suave de ${settings.crossfadeSeconds}s al cambiar"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (settings.crossfadeSeconds != 0) accent else SonoraTextSecondary
+                                color = if (settings.crossfadeSeconds != 0) accent else palette.textSecondary
                             )
                         }
                     }
@@ -183,7 +184,7 @@ fun QuickEqualizerSheet(
                         label = { Text("Desactivado") },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = accent.copy(alpha = 0.28f),
-                            selectedLabelColor = SonoraTextPrimary
+                            selectedLabelColor = palette.textPrimary
                         ),
                         modifier = Modifier.testTag("sheet_crossfade_off_chip")
                     )
@@ -193,7 +194,7 @@ fun QuickEqualizerSheet(
                         label = { Text("Auto") },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = accent.copy(alpha = 0.28f),
-                            selectedLabelColor = SonoraTextPrimary
+                            selectedLabelColor = palette.textPrimary
                         ),
                         modifier = Modifier.testTag("sheet_crossfade_auto_chip")
                     )
@@ -230,11 +231,11 @@ fun QuickEqualizerSheet(
                 ) {
                     Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = accent)
                     Column {
-                        Text("Mezcla Automática (AutoMix)", style = MaterialTheme.typography.bodyLarge, color = SonoraTextPrimary)
+                        Text("Mezcla Automática (AutoMix)", style = MaterialTheme.typography.bodyLarge, color = palette.textPrimary)
                         Text(
                             text = autoMixStatus ?: "Calcula y mezcla cada transición entre canciones",
                             style = MaterialTheme.typography.bodySmall,
-                            color = SonoraTextSecondary
+                            color = palette.textSecondary
                         )
                     }
                 }
@@ -254,7 +255,7 @@ fun QuickEqualizerSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Entrada de la siguiente canción", style = MaterialTheme.typography.bodyMedium, color = SonoraTextPrimary)
+                            Text("Entrada de la siguiente canción", style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary)
                             Text(
                                 text = if (settings.autoMixOverlapSeconds == 0) "Automático (IA)" else "${settings.autoMixOverlapSeconds}s antes del final",
                                 style = MaterialTheme.typography.labelMedium,
@@ -267,7 +268,7 @@ fun QuickEqualizerSheet(
                             label = { Text("Auto") },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = accent.copy(alpha = 0.28f),
-                                selectedLabelColor = SonoraTextPrimary
+                                selectedLabelColor = palette.textPrimary
                             ),
                             modifier = Modifier.testTag("sheet_automix_auto_chip")
                         )
@@ -283,7 +284,7 @@ fun QuickEqualizerSheet(
                 }
             }
 
-            HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+            HorizontalDivider(color = palette.hairline)
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -292,7 +293,7 @@ fun QuickEqualizerSheet(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Icon(Icons.Rounded.Speed, contentDescription = null, tint = accent)
-                    Text("Velocidad y tono", style = MaterialTheme.typography.titleMedium, color = SonoraTextPrimary)
+                    Text("Velocidad y tono", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
                 }
                 if (abs(settings.playbackSpeed - 1.0f) > 0.02f || abs(settings.playbackPitch - 1.0f) > 0.02f) {
                     TextButton(onClick = onResetSpeedAndPitch) {
@@ -312,7 +313,7 @@ fun QuickEqualizerSheet(
                         label = { Text("${"%.2f".format(speedPreset)}×") },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = accent.copy(alpha = 0.28f),
-                            selectedLabelColor = SonoraTextPrimary
+                            selectedLabelColor = palette.textPrimary
                         )
                     )
                 }
@@ -320,7 +321,7 @@ fun QuickEqualizerSheet(
 
             Column {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Velocidad", style = MaterialTheme.typography.bodyMedium, color = SonoraTextPrimary)
+                    Text("Velocidad", style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary)
                     Text("${"%.2f".format(settings.playbackSpeed)}×", style = MaterialTheme.typography.labelLarge, color = accent)
                 }
                 Slider(
@@ -334,7 +335,7 @@ fun QuickEqualizerSheet(
 
             Column {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Tono (Pitch)", style = MaterialTheme.typography.bodyMedium, color = SonoraTextPrimary)
+                    Text("Tono (Pitch)", style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary)
                     Text("${"%.2f".format(settings.playbackPitch)}×", style = MaterialTheme.typography.labelLarge, color = accent)
                 }
                 Slider(
@@ -346,7 +347,7 @@ fun QuickEqualizerSheet(
                 )
             }
 
-            HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+            HorizontalDivider(color = palette.hairline)
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -355,7 +356,7 @@ fun QuickEqualizerSheet(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Icon(Icons.Rounded.Bedtime, contentDescription = null, tint = accent)
-                    Text("Temporizador rápido", style = MaterialTheme.typography.titleMedium, color = SonoraTextPrimary)
+                    Text("Temporizador rápido", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
                 }
                 if (sleepTimerRemainingSec != null) {
                     Text("%d:%02d".format(sleepTimerRemainingSec / 60, sleepTimerRemainingSec % 60), style = MaterialTheme.typography.labelLarge, color = accent)
@@ -376,7 +377,7 @@ fun QuickEqualizerSheet(
                     label = { Text("Off") },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = accent.copy(alpha = 0.28f),
-                        selectedLabelColor = SonoraTextPrimary
+                        selectedLabelColor = palette.textPrimary
                     )
                 )
                 listOf(15, 30, 60).forEach { mins ->
@@ -386,7 +387,7 @@ fun QuickEqualizerSheet(
                         label = { Text("${mins}m") },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = accent.copy(alpha = 0.28f),
-                            selectedLabelColor = SonoraTextPrimary
+                            selectedLabelColor = palette.textPrimary
                         )
                     )
                 }
@@ -396,13 +397,13 @@ fun QuickEqualizerSheet(
                     label = { Text("Al terminar canción") },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = accent.copy(alpha = 0.28f),
-                        selectedLabelColor = SonoraTextPrimary
+                        selectedLabelColor = palette.textPrimary
                     ),
                     modifier = Modifier.testTag("sheet_sleep_after_track_chip")
                 )
             }
 
-            HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+            HorizontalDivider(color = palette.hairline)
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -416,10 +417,10 @@ fun QuickEqualizerSheet(
                 ) {
                     Icon(Icons.Rounded.Equalizer, contentDescription = null, tint = accent)
                     Column {
-                        Text("Ecualizador Pro", style = MaterialTheme.typography.titleLarge, color = SonoraTextPrimary)
+                        Text("Ecualizador Pro", style = MaterialTheme.typography.titleLarge, color = palette.textPrimary)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             Icon(Icons.Rounded.Headphones, contentDescription = null, tint = accent, modifier = Modifier.size(13.dp))
-                            Text("Perfil guardado para ${activeAudioRoute.label}", style = MaterialTheme.typography.labelSmall, color = SonoraTextSecondary)
+                            Text("Perfil guardado para ${activeAudioRoute.label}", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
                         }
                     }
                 }
@@ -442,7 +443,7 @@ fun QuickEqualizerSheet(
                         label = { Text(preset.label) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = accent.copy(alpha = 0.28f),
-                            selectedLabelColor = SonoraTextPrimary
+                            selectedLabelColor = palette.textPrimary
                         )
                     )
                 }
@@ -450,7 +451,7 @@ fun QuickEqualizerSheet(
 
             Column {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Refuerzo de graves", style = MaterialTheme.typography.bodyMedium, color = SonoraTextPrimary)
+                    Text("Refuerzo de graves", style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary)
                     Text("${settings.bassBoostStrength / 10}%", style = MaterialTheme.typography.labelLarge, color = accent)
                 }
                 Slider(
@@ -472,8 +473,8 @@ fun QuickEqualizerSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Normalizar volumen", style = MaterialTheme.typography.bodyLarge, color = SonoraTextPrimary)
-                    Text("Nivela la potencia entre pistas", style = MaterialTheme.typography.bodyMedium, color = SonoraTextSecondary)
+                    Text("Normalizar volumen", style = MaterialTheme.typography.bodyLarge, color = palette.textPrimary)
+                    Text("Nivela la potencia entre pistas", style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
                 }
                 Switch(
                     checked = settings.normalizeVolume,
@@ -498,8 +499,8 @@ fun QuickEqualizerSheet(
                 ) {
                     Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = accent)
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Estadísticas para geeks", style = MaterialTheme.typography.titleMedium, color = SonoraTextPrimary)
-                        Text("Códec, bitrate, muestreo, sesión y búfer en vivo", style = MaterialTheme.typography.bodySmall, color = SonoraTextSecondary)
+                        Text("Estadísticas para geeks", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+                        Text("Códec, bitrate, muestreo, sesión y búfer en vivo", style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
                     }
                 }
             }

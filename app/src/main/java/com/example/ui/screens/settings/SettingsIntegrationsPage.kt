@@ -194,12 +194,12 @@ fun SettingsIntegrationsPage(
                                     "Last.fm Scrobbler"
                                 },
                                 style = MaterialTheme.typography.titleMedium,
-                                color = SonoraTextPrimary
+                                color = palette.textPrimary
                             )
                             Text(
                                 text = "Envía «Escuchando ahora» y scrobbles oficiales",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = SonoraTextSecondary
+                                color = palette.textSecondary
                             )
                         }
                         if (settings.lastFmSessionKey.isNotBlank()) {
@@ -264,7 +264,10 @@ fun SettingsIntegrationsPage(
                                 }
                             },
                             enabled = !lfmBusy && lfmUser.isNotBlank() && lfmPass.isNotBlank() && lfmApiKey.isNotBlank() && lfmApiSecret.isNotBlank(),
-                            colors = ButtonDefaults.buttonColors(containerColor = accent),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = palette.buttonAccent,
+                                contentColor = palette.onAccent
+                            ),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -272,7 +275,7 @@ fun SettingsIntegrationsPage(
                                 .testTag("lfm_connect_button")
                         ) {
                             if (lfmBusy) {
-                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
+                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = palette.onAccent)
                             } else {
                                 Text("Conectar Last.fm")
                             }
@@ -287,7 +290,7 @@ fun SettingsIntegrationsPage(
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.heightIn(min = 48.dp)
                             ) {
-                                Text("Quitar", color = accent)
+                                Text("Quitar", color = palette.accentOnSurface)
                             }
                         }
                     }
@@ -316,12 +319,12 @@ fun SettingsIntegrationsPage(
                                     "Presencia «Escuchando Sonora»"
                                 },
                                 style = MaterialTheme.typography.titleMedium,
-                                color = SonoraTextPrimary
+                                color = palette.textPrimary
                             )
                             Text(
                                 text = "Muestra en vivo tu canción en Discord Gateway",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = SonoraTextSecondary
+                                color = palette.textSecondary
                             )
                         }
                         if (settings.discordToken.isNotBlank()) {
@@ -357,7 +360,10 @@ fun SettingsIntegrationsPage(
                                 }
                             },
                             enabled = !discordBusy && discordToken.isNotBlank(),
-                            colors = ButtonDefaults.buttonColors(containerColor = accent),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = palette.buttonAccent,
+                                contentColor = palette.onAccent
+                            ),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -365,7 +371,7 @@ fun SettingsIntegrationsPage(
                                 .testTag("discord_connect_button")
                         ) {
                             if (discordBusy) {
-                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
+                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = palette.onAccent)
                             } else {
                                 Text("Conectar Discord")
                             }
@@ -381,7 +387,7 @@ fun SettingsIntegrationsPage(
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.heightIn(min = 48.dp)
                             ) {
-                                Text("Quitar", color = accent)
+                                Text("Quitar", color = palette.accentOnSurface)
                             }
                         }
                     }

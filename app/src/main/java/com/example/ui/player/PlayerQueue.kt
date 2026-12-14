@@ -72,9 +72,6 @@ import com.example.player.PlaybackUiState
 import com.example.ui.components.AnimatedEqualizer
 import com.example.ui.components.SonoraArtwork
 import com.example.ui.theme.LocalSonoraAccent
-import com.example.ui.theme.SonoraTextPrimary
-import com.example.ui.theme.SonoraTextSecondary
-import com.example.ui.theme.SonoraTextTertiary
 import kotlin.math.roundToInt
 
 /**
@@ -154,7 +151,7 @@ fun QueuePane(
                     Text(
                         text = "A continuación",
                         style = MaterialTheme.typography.headlineMedium,
-                        color = SonoraTextPrimary
+                        color = Color.White
                     )
                     val radioSeed = playbackState.radioSeedTitle?.takeIf { it.isNotBlank() }
                     if (radioSeed != null) {
@@ -173,7 +170,7 @@ fun QueuePane(
                         Text(
                             text = "${playbackState.queue.size} canciones",
                             style = MaterialTheme.typography.labelSmall,
-                            color = SonoraTextSecondary
+                            color = Color.White.copy(alpha = 0.72f)
                         )
                         if (playbackState.autoMixStatus != null) {
                             Row(
@@ -219,11 +216,11 @@ fun QueuePane(
                             Icon(
                                 imageVector = Icons.Rounded.DeleteSweep,
                                 contentDescription = "Limpiar cola",
-                                tint = SonoraTextSecondary,
+                                tint = Color.White.copy(alpha = 0.72f),
                                 modifier = Modifier.size(17.dp)
                             )
                             Spacer(Modifier.width(4.dp))
-                            Text("Limpiar", style = MaterialTheme.typography.labelMedium, color = SonoraTextSecondary)
+                            Text("Limpiar", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.72f))
                         }
                     }
                     Surface(
@@ -250,7 +247,7 @@ fun QueuePane(
                             Text(
                                 text = "Mezclar",
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = SonoraTextPrimary
+                                color = Color.White
                             )
                         }
                     }
@@ -349,7 +346,7 @@ fun QueuePane(
                             Icon(
                                 imageVector = Icons.Rounded.DragHandle,
                                 contentDescription = "Reordenar ${item.title}",
-                                tint = SonoraTextTertiary,
+                                tint = Color.White.copy(alpha = 0.52f),
                                 modifier = Modifier
                                     .size(24.dp)
                                     .padding(end = 4.dp)
@@ -392,14 +389,14 @@ fun QueuePane(
                             Text(
                                 text = item.title,
                                 style = MaterialTheme.typography.titleMedium,
-                                color = if (isCurrent) accent else SonoraTextPrimary,
+                                color = if (isCurrent) accent else Color.White,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = item.artist,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = SonoraTextSecondary,
+                                color = Color.White.copy(alpha = 0.72f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -419,7 +416,7 @@ fun QueuePane(
                                     onClick = { onMoveItem(idx, idx - 1) },
                                     modifier = Modifier.size(30.dp).testTag("queue_move_up_$idx")
                                 ) {
-                                    Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Subir en la cola", tint = SonoraTextSecondary, modifier = Modifier.size(19.dp))
+                                    Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Subir en la cola", tint = Color.White.copy(alpha = 0.72f), modifier = Modifier.size(19.dp))
                                 }
                             }
                             if (idx < playbackState.queue.lastIndex) {
@@ -427,7 +424,7 @@ fun QueuePane(
                                     onClick = { onMoveItem(idx, idx + 1) },
                                     modifier = Modifier.size(30.dp).testTag("queue_move_down_$idx")
                                 ) {
-                                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Bajar en la cola", tint = SonoraTextSecondary, modifier = Modifier.size(19.dp))
+                                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Bajar en la cola", tint = Color.White.copy(alpha = 0.72f), modifier = Modifier.size(19.dp))
                                 }
                             }
                             IconButton(
@@ -437,13 +434,13 @@ fun QueuePane(
                                 },
                                 modifier = Modifier.size(30.dp).testTag("queue_remove_$idx")
                             ) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Quitar de la cola", tint = SonoraTextTertiary, modifier = Modifier.size(17.dp))
+                                Icon(Icons.Rounded.Close, contentDescription = "Quitar de la cola", tint = Color.White.copy(alpha = 0.52f), modifier = Modifier.size(17.dp))
                             }
                             IconButton(
                                 onClick = { onOpenItemOptions(item, idx) },
                                 modifier = Modifier.size(30.dp).testTag("queue_more_$idx")
                             ) {
-                                Icon(Icons.Rounded.MoreVert, contentDescription = "Más opciones", tint = SonoraTextSecondary, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.MoreVert, contentDescription = "Más opciones", tint = Color.White.copy(alpha = 0.72f), modifier = Modifier.size(18.dp))
                             }
                         } else {
                             Row(
@@ -462,7 +459,7 @@ fun QueuePane(
                                     onClick = { onOpenItemOptions(item, idx) },
                                     modifier = Modifier.size(30.dp).testTag("queue_more_$idx")
                                 ) {
-                                    Icon(Icons.Rounded.MoreVert, contentDescription = "Más opciones", tint = SonoraTextSecondary, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Rounded.MoreVert, contentDescription = "Más opciones", tint = Color.White.copy(alpha = 0.72f), modifier = Modifier.size(18.dp))
                                 }
                             }
                         }

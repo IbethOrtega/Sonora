@@ -483,12 +483,12 @@ fun SettingsAppearancePage(
                 Text(
                     text = "Spotify Canvas (experimental)",
                     style = MaterialTheme.typography.headlineMedium,
-                    color = SonoraTextPrimary
+                    color = palette.textPrimary
                 )
                 Text(
                     text = "Aviso: esta opción usa tu sesión de Spotify de forma no oficial; bajo tu propio riesgo. Tu cookie sp_dc se cifra en este dispositivo y nunca se registra ni se incluye en copias de seguridad.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = SonoraTextSecondary
+                    color = palette.textSecondary
                 )
                 OutlinedTextField(
                     value = cookieInput,
@@ -499,9 +499,13 @@ fun SettingsAppearancePage(
                     visualTransformation = PasswordVisualTransformation(),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = accent,
-                        unfocusedBorderColor = Color.White.copy(alpha = 0.22f),
-                        focusedTextColor = SonoraTextPrimary,
-                        unfocusedTextColor = SonoraTextPrimary
+                        unfocusedBorderColor = palette.hairline,
+                        focusedTextColor = palette.textPrimary,
+                        unfocusedTextColor = palette.textPrimary,
+                        focusedLabelColor = accent,
+                        unfocusedLabelColor = palette.textSecondary,
+                        focusedPlaceholderColor = palette.textTertiary,
+                        unfocusedPlaceholderColor = palette.textTertiary
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -520,11 +524,11 @@ fun SettingsAppearancePage(
                                 onStatusBanner("Cookie sp_dc eliminada")
                                 showSpotifySetupSheet = false
                             },
-                            border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.18f)),
+                            border = BorderStroke(0.5.dp, palette.hairline),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("Borrar", color = SonoraTextPrimary)
+                            Text("Borrar", color = palette.textPrimary)
                         }
                     }
                     Button(
@@ -541,16 +545,20 @@ fun SettingsAppearancePage(
                                 onStatusBanner("Ingresa un valor válido para sp_dc")
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = accent),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.buttonAccent,
+                            contentColor = palette.onAccent
+                        ),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .weight(1f)
                             .testTag("spotify_spdc_save_button")
                     ) {
-                        Text("Guardar", color = Color.White)
+                        Text("Guardar")
                     }
                 }
                 Spacer(Modifier.height(10.dp))
+            }
         }
     }
 }
@@ -559,6 +567,7 @@ fun SettingsAppearancePage(
 fun TurntablePlayerSettingsCard(accent: Color) {
     val context = LocalContext.current
     val density = LocalDensity.current
+    val palette = LocalSonoraPalette.current
     val turntableSettings by TurntablePreferencesStore.observe(context).collectAsStateWithLifecycle()
 
     Spacer(Modifier.height(18.dp))
@@ -791,4 +800,3 @@ fun TurntablePlayerSettingsCard(accent: Color) {
             }
         }
     }
-}

@@ -16,11 +16,13 @@ import com.example.model.AccentPreset
 import com.example.model.AppIconVariant
 import com.example.model.AudioOutputRoute
 import com.example.model.AudioQuality
+import com.example.model.CardSurfaceStyle
 import com.example.model.DeviceEqProfile
 import com.example.model.EqPreset
 import com.example.model.GlassStyle
 import com.example.model.PlayerBackdropStyle
 import com.example.model.SonoraSettings
+import com.example.model.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
@@ -64,7 +66,13 @@ class SonoraPreferences(private val context: Context) {
         val SMOOTH_SKIP_FADE = booleanPreferencesKey("smooth_skip_fade")
         val ACCENT_PRESET = stringPreferencesKey("accent_preset")
         val CUSTOM_ACCENT_HEX = longPreferencesKey("custom_accent_hex")
+        val CUSTOM_ACCENT_BRIGHTNESS = floatPreferencesKey("custom_accent_brightness")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val DYNAMIC_COLOR_ENABLED = booleanPreferencesKey("dynamic_color_enabled")
+        val ARTWORK_ACCENT_ENABLED = booleanPreferencesKey("artwork_accent_enabled")
+        val CARD_SURFACE_STYLE = stringPreferencesKey("card_surface_style")
         val APP_ICON_VARIANT = stringPreferencesKey("app_icon_variant")
+        val PERFORMANCE_MODE = booleanPreferencesKey("performance_mode")
         val ANIMATED_ARTWORK = booleanPreferencesKey("animated_artwork")
         val ANIMATED_ARTWORK_MOBILE_DATA = booleanPreferencesKey("animated_artwork_mobile_data")
         val AUTO_HIDE_PLAYER_CONTROLS = booleanPreferencesKey("auto_hide_player_controls")
@@ -96,10 +104,6 @@ class SonoraPreferences(private val context: Context) {
         val DISCORD_USERNAME = stringPreferencesKey("discord_username")
 
         val LOCAL_FOLDER_URIS = stringSetPreferencesKey("local_folder_uris")
-        val DJ_VOICE_NAME = stringPreferencesKey("dj_voice_name")
-        val DJ_DEVICE_VOICE_NAME = stringPreferencesKey("dj_device_voice_name")
-        val DJ_DEVICE_SPEECH_RATE = floatPreferencesKey("dj_device_speech_rate")
-        val DJ_DEVICE_PITCH = floatPreferencesKey("dj_device_pitch")
 
         val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
         val UPDATE_WIFI_ONLY = booleanPreferencesKey("update_wifi_only")
@@ -168,9 +172,19 @@ class SonoraPreferences(private val context: Context) {
                     ?.let { name -> runCatching { AccentPreset.valueOf(name) }.getOrNull() }
                     ?: AccentPreset.CRIMSON,
                 customAccentHex = customHex,
+                customAccentBrightness = (prefs[Keys.CUSTOM_ACCENT_BRIGHTNESS] ?: 0.85f).coerceIn(0.35f, 0.98f),
+                themeMode = prefs[Keys.THEME_MODE]
+                    ?.let { name -> runCatching { ThemeMode.valueOf(name) }.getOrNull() }
+                    ?: ThemeMode.DARK,
+                dynamicColorEnabled = prefs[Keys.DYNAMIC_COLOR_ENABLED] ?: false,
+                artworkAccentEnabled = prefs[Keys.ARTWORK_ACCENT_ENABLED] ?: false,
+                cardSurfaceStyle = prefs[Keys.CARD_SURFACE_STYLE]
+                    ?.let { name -> runCatching { CardSurfaceStyle.valueOf(name) }.getOrNull() }
+                    ?: CardSurfaceStyle.ACCENT_TINT,
                 appIconVariant = prefs[Keys.APP_ICON_VARIANT]
                     ?.let { name -> runCatching { AppIconVariant.valueOf(name) }.getOrNull() }
                     ?: AppIconVariant.EMERALD,
+                performanceMode = prefs[Keys.PERFORMANCE_MODE] ?: false,
                 animatedArtworkEnabled = prefs[Keys.ANIMATED_ARTWORK] ?: true,
                 animatedArtworkMobileData = prefs[Keys.ANIMATED_ARTWORK_MOBILE_DATA] ?: false,
                 autoHidePlayerControls = prefs[Keys.AUTO_HIDE_PLAYER_CONTROLS] ?: true,
@@ -204,16 +218,18 @@ class SonoraPreferences(private val context: Context) {
                 discordToken = prefs[Keys.DISCORD_TOKEN].orEmpty(),
                 discordUsername = prefs[Keys.DISCORD_USERNAME].orEmpty(),
                 localFolderUris = prefs[Keys.LOCAL_FOLDER_URIS].orEmpty(),
-                djVoiceName = com.example.model.DjVoiceCatalog.normalizeOrDefault(prefs[Keys.DJ_VOICE_NAME]),
-                djDeviceVoiceName = prefs[Keys.DJ_DEVICE_VOICE_NAME].orEmpty(),
-                djDeviceSpeechRate = (prefs[Keys.DJ_DEVICE_SPEECH_RATE] ?: 1.0f).coerceIn(0.7f, 1.4f),
-                djDevicePitch = (prefs[Keys.DJ_DEVICE_PITCH] ?: 1.03f).coerceIn(0.7f, 1.4f),
                 ytHistoryTrackingEnabled = prefs[Keys.YT_HISTORY_TRACKING_ENABLED] ?: true
             ).also { resolved ->
                 syncThemeCache(
                     accentPreset = resolved.accentPreset,
                     customAccentHex = resolved.customAccentHex,
-                    glassStyle = resolved.glassStyle
+                    customAccentBrightness = resolved.customAccentBrightness,
+                    themeMode = resolved.themeMode,
+                    dynamicColorEnabled = resolved.dynamicColorEnabled,
+                    artworkAccentEnabled = resolved.artworkAccentEnabled,
+                    cardSurfaceStyle = resolved.cardSurfaceStyle,
+                    glassStyle = resolved.glassStyle,
+                    performanceMode = resolved.performanceMode
                 )
             }
         }
@@ -228,13 +244,30 @@ class SonoraPreferences(private val context: Context) {
         } else {
             null
         }
+        val customBrightness = themeSyncPrefs.getFloat(SYNC_KEY_CUSTOM_ACCENT_BRIGHTNESS, 0.85f)
+            .coerceIn(0.35f, 0.98f)
+        val themeMode = themeSyncPrefs.getString(SYNC_KEY_THEME_MODE, null)
+            ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
+            ?: ThemeMode.DARK
+        val dynamicColor = themeSyncPrefs.getBoolean(SYNC_KEY_DYNAMIC_COLOR, false)
+        val artworkAccent = themeSyncPrefs.getBoolean(SYNC_KEY_ARTWORK_ACCENT, false)
+        val cardSurface = themeSyncPrefs.getString(SYNC_KEY_CARD_SURFACE_STYLE, null)
+            ?.let { runCatching { CardSurfaceStyle.valueOf(it) }.getOrNull() }
+            ?: CardSurfaceStyle.ACCENT_TINT
         val glassStyle = themeSyncPrefs.getString(SYNC_KEY_GLASS_STYLE, null)
             ?.let { runCatching { GlassStyle.valueOf(it) }.getOrNull() }
             ?: GlassStyle.LIQUID
+        val performanceMode = themeSyncPrefs.getBoolean(SYNC_KEY_PERFORMANCE_MODE, false)
         return SonoraSettings(
             accentPreset = preset,
             customAccentHex = customHex,
-            glassStyle = glassStyle
+            customAccentBrightness = customBrightness,
+            themeMode = themeMode,
+            dynamicColorEnabled = dynamicColor,
+            artworkAccentEnabled = artworkAccent,
+            cardSurfaceStyle = cardSurface,
+            glassStyle = glassStyle,
+            performanceMode = performanceMode
         )
     }
 
@@ -242,7 +275,13 @@ class SonoraPreferences(private val context: Context) {
         accentPreset: AccentPreset? = null,
         customAccentHex: Long? = null,
         clearCustomAccent: Boolean = false,
-        glassStyle: GlassStyle? = null
+        customAccentBrightness: Float? = null,
+        themeMode: ThemeMode? = null,
+        dynamicColorEnabled: Boolean? = null,
+        artworkAccentEnabled: Boolean? = null,
+        cardSurfaceStyle: CardSurfaceStyle? = null,
+        glassStyle: GlassStyle? = null,
+        performanceMode: Boolean? = null
     ) {
         val editor = themeSyncPrefs.edit()
         var dirty = false
@@ -257,8 +296,32 @@ class SonoraPreferences(private val context: Context) {
             editor.putLong(SYNC_KEY_CUSTOM_ACCENT_HEX, customAccentHex)
             dirty = true
         }
+        if (customAccentBrightness != null) {
+            editor.putFloat(SYNC_KEY_CUSTOM_ACCENT_BRIGHTNESS, customAccentBrightness.coerceIn(0.35f, 0.98f))
+            dirty = true
+        }
+        if (themeMode != null) {
+            editor.putString(SYNC_KEY_THEME_MODE, themeMode.name)
+            dirty = true
+        }
+        if (dynamicColorEnabled != null) {
+            editor.putBoolean(SYNC_KEY_DYNAMIC_COLOR, dynamicColorEnabled)
+            dirty = true
+        }
+        if (artworkAccentEnabled != null) {
+            editor.putBoolean(SYNC_KEY_ARTWORK_ACCENT, artworkAccentEnabled)
+            dirty = true
+        }
+        if (cardSurfaceStyle != null) {
+            editor.putString(SYNC_KEY_CARD_SURFACE_STYLE, cardSurfaceStyle.name)
+            dirty = true
+        }
         if (glassStyle != null) {
             editor.putString(SYNC_KEY_GLASS_STYLE, glassStyle.name)
+            dirty = true
+        }
+        if (performanceMode != null) {
+            editor.putBoolean(SYNC_KEY_PERFORMANCE_MODE, performanceMode)
             dirty = true
         }
         if (dirty) editor.apply()
@@ -349,8 +412,41 @@ class SonoraPreferences(private val context: Context) {
         }
     }
 
+    suspend fun setCustomAccentBrightness(brightness: Float) {
+        val clamped = brightness.coerceIn(0.35f, 0.98f)
+        syncThemeCache(customAccentBrightness = clamped)
+        context.dataStore.edit {
+            it[Keys.CUSTOM_ACCENT_BRIGHTNESS] = clamped
+        }
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) {
+        syncThemeCache(themeMode = mode)
+        context.dataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
+    suspend fun setDynamicColorEnabled(enabled: Boolean) {
+        syncThemeCache(dynamicColorEnabled = enabled)
+        context.dataStore.edit { it[Keys.DYNAMIC_COLOR_ENABLED] = enabled }
+    }
+
+    suspend fun setArtworkAccentEnabled(enabled: Boolean) {
+        syncThemeCache(artworkAccentEnabled = enabled)
+        context.dataStore.edit { it[Keys.ARTWORK_ACCENT_ENABLED] = enabled }
+    }
+
+    suspend fun setCardSurfaceStyle(style: CardSurfaceStyle) {
+        syncThemeCache(cardSurfaceStyle = style)
+        context.dataStore.edit { it[Keys.CARD_SURFACE_STYLE] = style.name }
+    }
+
     suspend fun setAppIconVariant(variant: AppIconVariant) {
         context.dataStore.edit { it[Keys.APP_ICON_VARIANT] = variant.name }
+    }
+
+    suspend fun setPerformanceMode(enabled: Boolean) {
+        syncThemeCache(performanceMode = enabled)
+        context.dataStore.edit { it[Keys.PERFORMANCE_MODE] = enabled }
     }
 
     suspend fun setAnimatedArtworkEnabled(enabled: Boolean) {
@@ -398,7 +494,13 @@ class SonoraPreferences(private val context: Context) {
         private const val THEME_SYNC_PREFS = "sonora_theme_sync_cache"
         private const val SYNC_KEY_ACCENT_PRESET = "accent_preset"
         private const val SYNC_KEY_CUSTOM_ACCENT_HEX = "custom_accent_hex"
+        private const val SYNC_KEY_CUSTOM_ACCENT_BRIGHTNESS = "custom_accent_brightness"
+        private const val SYNC_KEY_THEME_MODE = "theme_mode"
+        private const val SYNC_KEY_DYNAMIC_COLOR = "dynamic_color_enabled"
+        private const val SYNC_KEY_ARTWORK_ACCENT = "artwork_accent_enabled"
+        private const val SYNC_KEY_CARD_SURFACE_STYLE = "card_surface_style"
         private const val SYNC_KEY_GLASS_STYLE = "glass_style"
+        private const val SYNC_KEY_PERFORMANCE_MODE = "performance_mode"
 
         private val eqJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
@@ -560,31 +662,6 @@ class SonoraPreferences(private val context: Context) {
         context.dataStore.edit { prefs ->
             val current = prefs[Keys.LOCAL_FOLDER_URIS].orEmpty()
             prefs[Keys.LOCAL_FOLDER_URIS] = current - treeUri
-        }
-    }
-
-    suspend fun setDjVoiceName(voiceName: String) {
-        val normalized = com.example.model.DjVoiceCatalog.normalizeOrDefault(voiceName)
-        context.dataStore.edit { prefs ->
-            prefs[Keys.DJ_VOICE_NAME] = normalized
-        }
-    }
-
-    suspend fun setDjDeviceVoiceName(voiceName: String) {
-        context.dataStore.edit { prefs ->
-            prefs[Keys.DJ_DEVICE_VOICE_NAME] = voiceName.trim()
-        }
-    }
-
-    suspend fun setDjDeviceSpeechRate(rate: Float) {
-        context.dataStore.edit { prefs ->
-            prefs[Keys.DJ_DEVICE_SPEECH_RATE] = rate.coerceIn(0.7f, 1.4f)
-        }
-    }
-
-    suspend fun setDjDevicePitch(pitch: Float) {
-        context.dataStore.edit { prefs ->
-            prefs[Keys.DJ_DEVICE_PITCH] = pitch.coerceIn(0.7f, 1.4f)
         }
     }
 

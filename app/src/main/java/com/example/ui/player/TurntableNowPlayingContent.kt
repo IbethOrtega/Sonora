@@ -98,7 +98,6 @@ import com.example.model.PlaybackOrigin
 import com.example.model.RepeatMode as SonoraRepeatMode
 import com.example.model.SonoraSettings
 import com.example.model.Track
-import com.example.player.DjLiveState
 import com.example.player.PlaybackUiState
 import com.example.ui.components.formatTimeMs
 import com.example.ui.components.sonoraPlayerLiquidGlassSurface
@@ -210,7 +209,6 @@ internal fun TurntableNowPlayingContent(
     positionMsFlow: StateFlow<Long>,
     settings: SonoraSettings,
     turntableSettings: TurntableSettingsState,
-    djLiveState: DjLiveState,
     isLiked: Boolean,
     isPlayerActive: Boolean,
     canvasArtwork: CanvasArtwork?,
@@ -235,9 +233,6 @@ internal fun TurntableNowPlayingContent(
     onOpenLyrics: () -> Unit,
     onAddToPlaylist: () -> Unit,
     onOpenQueue: () -> Unit,
-    onOpenVoiceDj: () -> Unit,
-    onSwitchDjVibe: () -> Unit,
-    onStopDjLive: () -> Unit,
     onRetry: () -> Unit,
     onActiveVideoStateChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
@@ -415,15 +410,7 @@ internal fun TurntableNowPlayingContent(
                     .padding(vertical = 4.dp)
             )
 
-            // Optional DJ / error banners
-            if (djLiveState.isActive) {
-                DjLivePlayerBanner(
-                    djLiveState = djLiveState,
-                    onOpenVoiceDj = onOpenVoiceDj,
-                    onSwitchVibe = onSwitchDjVibe,
-                    onStop = onStopDjLive
-                )
-            }
+            // Optional error banner
             if (playbackState.errorMessage != null) {
                 ErrorBannerWithDetail(
                     errorMessage = playbackState.errorMessage,
@@ -1156,7 +1143,6 @@ private fun TurntableFullPreviewHelper(
                 animatedBackdropEnabled = hasAnimatedCover,
                 backdropBlurPercent = blurPercent
             ),
-            djLiveState = DjLiveState(),
             isLiked = true,
             isPlayerActive = true,
             canvasArtwork = null,
@@ -1178,9 +1164,6 @@ private fun TurntableFullPreviewHelper(
             onOpenLyrics = {},
             onAddToPlaylist = {},
             onOpenQueue = {},
-            onOpenVoiceDj = {},
-            onSwitchDjVibe = {},
-            onStopDjLive = {},
             onRetry = {},
             onActiveVideoStateChanged = {},
             isPreviewMode = true,

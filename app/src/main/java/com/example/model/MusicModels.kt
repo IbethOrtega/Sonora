@@ -222,38 +222,24 @@ enum class EqPreset(
     LOUDNESS("Potencia", listOf(4, 2, 0, 2, 4))
 }
 
-enum class DjVibe(
+enum class ThemeMode(
     val label: String,
-    val subtitle: String
+    val description: String
 ) {
-    PERSONAL_MIX("Tu mezcla del día", "Basado en tus favoritas y lo más escuchado"),
-    ENERGY("Modo energía", "Ritmos altos para entrenar o animarte"),
-    CHILL("Noche y relax", "Temas suaves y atmósferas tranquilas"),
-    DISCOVERY("Descubrimiento", "Nuevas joyas cercanas a tu gusto")
+    AUTO("Automático (Sistema)", "Sigue el tema claro u oscuro de Android"),
+    LIGHT("Claro", "Superficies claras de alto contraste"),
+    DARK("Oscuro", "Modo oscuro equilibrado para el día y la noche"),
+    AMOLED("Negro puro (AMOLED)", "Fondo negro 100% puro para pantallas OLED")
 }
 
-data class DjVoiceOption(
-    val id: String,
-    val displayName: String,
-    val toneDescription: String
-)
-
-object DjVoiceCatalog {
-    val voices: List<DjVoiceOption> = listOf(
-        DjVoiceOption("Aoede", "Aoede", "Cálida • Radio femenina"),
-        DjVoiceOption("Leda", "Leda", "Suave • Nocturna"),
-        DjVoiceOption("Zephyr", "Zephyr", "Fresca • Juvenil"),
-        DjVoiceOption("Kore", "Kore", "Firme • Clara"),
-        DjVoiceOption("Puck", "Puck", "Enérgica • Dinámica"),
-        DjVoiceOption("Charon", "Charon", "Grave • Profunda"),
-        DjVoiceOption("Fenrir", "Fenrir", "Intensa • Directa"),
-        DjVoiceOption("Orus", "Orus", "Pausada • Masculina")
-    )
-
-    fun normalizeOrDefault(voiceName: String?): String {
-        val cleaned = voiceName?.trim().orEmpty()
-        return voices.firstOrNull { it.id.equals(cleaned, ignoreCase = true) }?.id ?: "Aoede"
-    }
+enum class CardSurfaceStyle(
+    val label: String,
+    val description: String
+) {
+    BLACK("Negro sólido", "Tarjetas con contraste profundo y bordes definidos"),
+    DARK_GRAY("Gris neutro", "Superficies limpias en tono neutro"),
+    ACCENT_TINT("Tinte del acento", "Tarjetas teñidas sutilmente con tu color principal"),
+    TRANSLUCENT_GLASS("Cristal translúcido", "Paneles semi-transparentes con efecto cristal")
 }
 
 enum class GlassStyle(
@@ -360,7 +346,13 @@ data class SonoraSettings(
     val smoothSkipFadeEnabled: Boolean = true, // Micro-fundido elegante en play/pausa/salto manual
     val accentPreset: AccentPreset = AccentPreset.CRIMSON,
     val customAccentHex: Long? = null,
+    val customAccentBrightness: Float = 0.85f,
+    val themeMode: ThemeMode = ThemeMode.DARK,
+    val dynamicColorEnabled: Boolean = false,
+    val artworkAccentEnabled: Boolean = false,
+    val cardSurfaceStyle: CardSurfaceStyle = CardSurfaceStyle.ACCENT_TINT,
     val appIconVariant: AppIconVariant = AppIconVariant.EMERALD,
+    val performanceMode: Boolean = false,
     val animatedArtworkEnabled: Boolean = true,
     val animatedArtworkMobileData: Boolean = false,
     val autoHidePlayerControls: Boolean = true,
@@ -388,10 +380,6 @@ data class SonoraSettings(
     val discordToken: String = "",
     val discordUsername: String = "",
     val localFolderUris: Set<String> = emptySet(),
-    val djVoiceName: String = "Aoede",
-    val djDeviceVoiceName: String = "",
-    val djDeviceSpeechRate: Float = 1.0f,
-    val djDevicePitch: Float = 1.03f,
     val autoCheckUpdatesOnLaunch: Boolean = true,
     val wifiOnlyUpdateDownloads: Boolean = true,
     val lastUpdateCheckMs: Long = 0L,
@@ -443,6 +431,7 @@ data class StatsForNerdsData(
 )
 
 enum class StatsPeriod(val label: String) {
+    TODAY("Hoy"),
     WEEK("Semana"),
     MONTH("Este mes"),
     YEAR("Este año"),
@@ -474,6 +463,18 @@ data class MonthlyListeningStat(
     val hours: Float,
     val minutes: Long,
     val playCount: Int
+)
+
+data class HourlyListeningStat(
+    val hour: Int,
+    val playCount: Int,
+    val estimatedMinutes: Long = 0L
+)
+
+data class GenrePlayStat(
+    val genre: String,
+    val totalPlays: Int,
+    val shareFraction: Float
 )
 
 data class ListeningHistoryEntry(
@@ -514,6 +515,23 @@ data class ListeningStatsSummary(
     val longestStreakDays: Int = 0,
     val monthlyHours: List<MonthlyListeningStat> = emptyList(),
     val period: StatsPeriod = StatsPeriod.ALL
+)
+
+data class DetailedStatsSummary(
+    val period: StatsPeriod = StatsPeriod.MONTH,
+    val totalPlays: Int = 0,
+    val uniqueTracks: Int = 0,
+    val estimatedMinutes: Long = 0L,
+    val totalListenedMs: Long = 0L,
+    val topTracks: List<TrackPlayStat> = emptyList(),
+    val topArtists: List<ArtistPlayStat> = emptyList(),
+    val topGenres: List<GenrePlayStat> = emptyList(),
+    val hourlyDistribution: List<HourlyListeningStat> = List(24) { HourlyListeningStat(hour = it, playCount = 0) },
+    val currentStreakDays: Int = 0,
+    val longestStreakDays: Int = 0,
+    val newTracksDiscoveredThisMonth: Int = 0,
+    val downloadedTracksCount: Int = 0,
+    val downloadedBytes: Long = 0L
 )
 
 @Serializable

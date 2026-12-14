@@ -285,12 +285,12 @@ internal fun YtmHomeHeader(
 
                         if (accountSession != null) {
                             DropdownMenuItem(
-                                text = { Text("Sincronizar biblioteca", color = SonoraTextPrimary) },
+                                text = { Text("Sincronizar biblioteca", color = palette.textPrimary) },
                                 leadingIcon = {
                                     Icon(
                                         imageVector = Icons.Rounded.Sync,
                                         contentDescription = null,
-                                        tint = SonoraTextPrimary
+                                        tint = palette.textPrimary
                                     )
                                 },
                                 onClick = {
@@ -300,12 +300,12 @@ internal fun YtmHomeHeader(
                                 modifier = Modifier.testTag("profile_menu_sync")
                             )
                             DropdownMenuItem(
-                                text = { Text("Cerrar sesión", color = accent) },
+                                text = { Text("Cerrar sesión", color = palette.accentOnSurface) },
                                 leadingIcon = {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Rounded.Logout,
                                         contentDescription = null,
-                                        tint = accent
+                                        tint = palette.accentOnSurface
                                     )
                                 },
                                 onClick = {
@@ -317,12 +317,12 @@ internal fun YtmHomeHeader(
                         }
 
                         DropdownMenuItem(
-                            text = { Text("Mi biblioteca", color = SonoraTextPrimary) },
+                            text = { Text("Mi biblioteca", color = palette.textPrimary) },
                             leadingIcon = {
                                 Icon(
                                     imageVector = Icons.Rounded.LibraryMusic,
                                     contentDescription = null,
-                                    tint = SonoraTextPrimary
+                                    tint = palette.textPrimary
                                 )
                             },
                             onClick = {
@@ -333,7 +333,7 @@ internal fun YtmHomeHeader(
                         )
 
                         DropdownMenuItem(
-                            text = { Text("Importar de Spotify", color = SonoraTextPrimary) },
+                            text = { Text("Importar de Spotify", color = palette.textPrimary) },
                             leadingIcon = {
                                 Icon(
                                     imageVector = Icons.Rounded.LibraryAdd,
@@ -358,14 +358,14 @@ internal fun YtmHomeHeader(
                                 Text(
                                     text = "Ajustes y calidad de audio",
                                     fontWeight = FontWeight.SemiBold,
-                                    color = SonoraTextPrimary
+                                    color = palette.textPrimary
                                 )
                             },
                             leadingIcon = {
                                 Icon(
                                     imageVector = Icons.Rounded.Settings,
                                     contentDescription = "Ajustes",
-                                    tint = accent
+                                    tint = palette.accentOnSurface
                                 )
                             },
                             onClick = {
@@ -385,7 +385,7 @@ internal fun YtmHomeHeader(
                         fontSize = 34.sp,
                         fontWeight = FontWeight.Bold
                     ),
-                    color = SonoraTextPrimary
+                    color = palette.textPrimary
                 )
                 Text(
                     text = if (accountSession != null) {
@@ -440,7 +440,7 @@ internal fun MoodChipsStrip(
                         text = chip.title,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (selected) accent else SonoraTextPrimary,
+                        color = if (selected) palette.accentOnSurface else palette.textPrimary,
                         maxLines = 1
                     )
                 }
@@ -494,18 +494,18 @@ internal fun LikedSongsQuickAccessCard(
                 Text(
                     text = "Tus Me gusta",
                     style = MaterialTheme.typography.titleMedium,
-                    color = SonoraTextPrimary
+                    color = palette.textPrimary
                 )
                 Text(
                     text = if (likedCount > 0) "$likedCount canciones guardadas" else "Tu biblioteca de favoritas",
                     style = MaterialTheme.typography.bodySmall,
-                    color = SonoraTextSecondary
+                    color = palette.textSecondary
                 )
             }
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = "Abrir Tus Me gusta",
-                tint = SonoraTextSecondary
+                tint = palette.textSecondary
             )
         }
     }
@@ -536,13 +536,13 @@ internal fun HomeRefreshErrorBanner(
             Icon(
                 imageVector = Icons.Rounded.CloudOff,
                 contentDescription = null,
-                tint = SonoraTextSecondary,
+                tint = palette.textSecondary,
                 modifier = Modifier.size(20.dp)
             )
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodySmall,
-                color = SonoraTextSecondary,
+                color = palette.textSecondary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
@@ -553,7 +553,7 @@ internal fun HomeRefreshErrorBanner(
             ) {
                 Text(
                     text = "Reintentar",
-                    color = accent,
+                    color = palette.accentOnSurface,
                     fontWeight = FontWeight.SemiBold
                 )
             }
@@ -564,7 +564,7 @@ internal fun HomeRefreshErrorBanner(
                 Icon(
                     imageVector = Icons.Rounded.Close,
                     contentDescription = "Cerrar aviso",
-                    tint = SonoraTextSecondary,
+                    tint = palette.textSecondary,
                     modifier = Modifier.size(18.dp)
                 )
             }
