@@ -91,7 +91,10 @@ fun SettingsAboutPage(
         item {
             SettingsSectionTitle(aboutTitle)
             SettingsGroupCard(
-                modifier = Modifier.testTag("settings_about_card")
+                modifier = Modifier
+                    .settingsCardEntrance(0)
+                    .testTag("settings_about_card"),
+                accentGlow = accent
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(
@@ -299,7 +302,7 @@ fun SettingsAboutPage(
 
             Spacer(Modifier.height(18.dp))
             SettingsSectionTitle("Legal y atribuciones")
-            SettingsGroupCard {
+            SettingsGroupCard(modifier = Modifier.settingsCardEntrance(1)) {
                 SettingsActionRow(
                     icon = Icons.Rounded.Description,
                     tileColor = Color(0xFF636366),

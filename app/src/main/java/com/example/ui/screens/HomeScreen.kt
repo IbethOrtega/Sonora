@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -33,11 +35,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import com.example.data.local.AccountSessionEntity
 import com.example.data.network.YouTubeMusicClient
 import com.example.model.BrowseCard
@@ -240,11 +245,13 @@ fun HomeScreen(
             }
 
             item(key = "home_liked_card", contentType = "liked_card") {
-                LikedSongsQuickAccessCard(
-                    likedCount = likedCount,
-                    accent = accent,
-                    onClick = onOpenLikedSongs
-                )
+                Box(modifier = Modifier.homeSectionEntrance(0, performanceMode)) {
+                    LikedSongsQuickAccessCard(
+                        likedCount = likedCount,
+                        accent = accent,
+                        onClick = onOpenLikedSongs
+                    )
+                }
                 Spacer(Modifier.height(14.dp))
             }
 
@@ -261,6 +268,7 @@ fun HomeScreen(
                         Column(
                             modifier = homeMotionModifier(
                                 Modifier
+                                    .homeSectionEntrance(1, performanceMode)
                                     .alpha(feedRevealAlpha)
                                     .heightIn(min = 196.dp),
                                 performanceMode
@@ -299,6 +307,7 @@ fun HomeScreen(
                         Column(
                             modifier = homeMotionModifier(
                                 Modifier
+                                    .homeSectionEntrance(2, performanceMode)
                                     .alpha(feedRevealAlpha)
                                     .heightIn(min = 240.dp),
                                 performanceMode
@@ -327,6 +336,7 @@ fun HomeScreen(
                         Column(
                             modifier = homeMotionModifier(
                                 Modifier
+                                    .homeSectionEntrance(3, performanceMode)
                                     .alpha(feedRevealAlpha)
                                     .heightIn(min = 300.dp),
                                 performanceMode
@@ -477,7 +487,8 @@ fun HomeScreen(
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp)
                                     .testTag("home_most_played_card"),
-                                shape = RoundedCornerShape(18.dp)
+                                shape = RoundedCornerShape(22.dp),
+                                borderWidth = 0.65.dp
                             ) {
                                 Column(modifier = Modifier.padding(6.dp)) {
                                     topSix.forEachIndexed { idx, track ->
@@ -509,6 +520,33 @@ fun HomeScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+private fun Modifier.homeSectionEntrance(
+    index: Int,
+    performanceMode: Boolean
+): Modifier = if (performanceMode) {
+    this
+} else {
+    composed {
+        val progress = remember(index) { Animatable(0f) }
+        LaunchedEffect(index) {
+            val staggerMs = (index.coerceIn(0, 5) * 36L)
+            if (staggerMs > 0L) delay(staggerMs)
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
+            )
+        }
+        val p = progress.value
+        this.graphicsLayer {
+            alpha = p
+            translationY = (1f - p) * 20f
+            val s = 0.97f + (0.03f * p)
+            scaleX = s
+            scaleY = s
         }
     }
 }

@@ -120,7 +120,10 @@ fun SettingsAppearancePage(
         item {
             SettingsSectionTitle("Modo de tema y colores adaptables")
             SettingsGroupCard(
-                modifier = Modifier.testTag("settings_theme_mode_card")
+                modifier = Modifier
+                    .settingsCardEntrance(0)
+                    .testTag("settings_theme_mode_card"),
+                accentGlow = accent
             ) {
                 ThemeMode.entries.forEachIndexed { idx, mode ->
                     SettingsRadioOptionRow(
@@ -172,7 +175,10 @@ fun SettingsAppearancePage(
 
         item {
             SettingsSectionTitle("Color de acento")
-            SettingsGroupCard {
+            SettingsGroupCard(
+                modifier = Modifier.settingsCardEntrance(1),
+                accentGlow = accent
+            ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
                         text = "Tono principal",
@@ -273,7 +279,9 @@ fun SettingsAppearancePage(
             Spacer(Modifier.height(18.dp))
             SettingsSectionTitle("Superficie de tarjetas y menús")
             SettingsGroupCard(
-                modifier = Modifier.testTag("settings_card_surface_card")
+                modifier = Modifier
+                    .settingsCardEntrance(2)
+                    .testTag("settings_card_surface_card")
             ) {
                 CardSurfaceStyle.entries.forEachIndexed { idx, style ->
                     SettingsRadioOptionRow(
@@ -292,7 +300,10 @@ fun SettingsAppearancePage(
         item {
             Spacer(Modifier.height(18.dp))
             SettingsSectionTitle("Ícono de la aplicación")
-            SettingsGroupCard {
+            SettingsGroupCard(
+                modifier = Modifier.settingsCardEntrance(3),
+                accentGlow = Color(0xFF0A84FF)
+            ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
                         text = "Elige el estilo del ícono de Sonora",
@@ -349,7 +360,10 @@ fun SettingsAppearancePage(
         item {
             Spacer(Modifier.height(18.dp))
             SettingsSectionTitle("Reproductor, rendimiento y cristal líquido")
-            SettingsGroupCard {
+            SettingsGroupCard(
+                modifier = Modifier.settingsCardEntrance(5),
+                accentGlow = Color(0xFFAF52DE)
+            ) {
                     SettingsSwitchRow(
                         icon = Icons.Rounded.Bolt,
                         tileColor = Color(0xFF30D158),
@@ -436,7 +450,7 @@ fun SettingsAppearancePage(
         item {
             Spacer(Modifier.height(18.dp))
             SettingsSectionTitle("Fondo del reproductor")
-            SettingsGroupCard {
+            SettingsGroupCard(modifier = Modifier.settingsCardEntrance(6)) {
                     PlayerBackdropStyle.entries.forEachIndexed { idx, style ->
                         SettingsRadioOptionRow(
                             title = style.label,
@@ -454,7 +468,7 @@ fun SettingsAppearancePage(
         item {
             Spacer(Modifier.height(18.dp))
             SettingsSectionTitle("Estilo de superficie")
-            SettingsGroupCard {
+            SettingsGroupCard(modifier = Modifier.settingsCardEntrance(7)) {
                     GlassStyle.entries.forEachIndexed { idx, style ->
                         SettingsRadioOptionRow(
                             title = style.label,
@@ -573,7 +587,10 @@ fun TurntablePlayerSettingsCard(accent: Color) {
     Spacer(Modifier.height(18.dp))
     SettingsSectionTitle("Estilo del reproductor")
     SettingsGroupCard(
-        modifier = Modifier.testTag("turntable_settings_card")
+        modifier = Modifier
+            .settingsCardEntrance(4)
+            .testTag("turntable_settings_card"),
+        accentGlow = Color(0xFF5E5CE6)
     ) {
             PlayerStylePreference.entries.forEachIndexed { idx, style ->
                 SettingsRadioOptionRow(

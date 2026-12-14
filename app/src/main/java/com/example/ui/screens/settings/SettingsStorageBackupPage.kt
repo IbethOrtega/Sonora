@@ -42,7 +42,10 @@ fun SettingsStorageBackupPage(
     ) {
         item {
             SettingsSectionTitle("Descargas sin conexión")
-            SettingsGroupCard {
+            SettingsGroupCard(
+                modifier = Modifier.settingsCardEntrance(0),
+                accentGlow = Color(0xFF0A84FF)
+            ) {
                 SettingsSwitchRow(
                     icon = Icons.Rounded.Wifi,
                     tileColor = Color(0xFF0A84FF),
@@ -73,7 +76,10 @@ fun SettingsStorageBackupPage(
         item {
             Spacer(Modifier.height(18.dp))
             SettingsSectionTitle("Copia de seguridad")
-            SettingsGroupCard {
+            SettingsGroupCard(
+                modifier = Modifier.settingsCardEntrance(1),
+                accentGlow = Color(0xFF34C759)
+            ) {
                 SettingsActionRow(
                     icon = Icons.Rounded.Backup,
                     tileColor = Color(0xFF34C759),
@@ -97,7 +103,10 @@ fun SettingsStorageBackupPage(
         item {
             Spacer(Modifier.height(18.dp))
             SettingsSectionTitle("Caché e historial")
-            SettingsGroupCard {
+            SettingsGroupCard(
+                modifier = Modifier.settingsCardEntrance(2),
+                accentGlow = Color(0xFFFF9500)
+            ) {
                 SettingsActionRow(
                     icon = Icons.Rounded.Cached,
                     tileColor = Color(0xFFFF9500),

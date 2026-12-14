@@ -103,7 +103,10 @@ fun SettingsDiagnosticsPage(
         item {
             SettingsSectionTitle("Sincronización con YouTube Music")
             SettingsGroupCard(
-                modifier = Modifier.testTag("diag_ytm_sync_card")
+                modifier = Modifier
+                    .settingsCardEntrance(0)
+                    .testTag("diag_ytm_sync_card"),
+                accentGlow = Color(0xFFFF2D55)
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -298,7 +301,10 @@ fun SettingsDiagnosticsPage(
         item {
             SettingsSectionTitle("Transiciones de audio (últimas 20)")
             SettingsGroupCard(
-                modifier = Modifier.testTag("diag_audio_transitions_card")
+                modifier = Modifier
+                    .settingsCardEntrance(1)
+                    .testTag("diag_audio_transitions_card"),
+                accentGlow = Color(0xFF5856D6)
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -417,7 +423,10 @@ fun SettingsDiagnosticsPage(
 
         item {
             SettingsSectionTitle("Prueba de portada animada")
-            SettingsGroupCard {
+            SettingsGroupCard(
+                modifier = Modifier.settingsCardEntrance(2),
+                accentGlow = Color(0xFF30D158)
+            ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -545,7 +554,10 @@ fun SettingsDiagnosticsPage(
                 Spacer(Modifier.height(16.dp))
                 SettingsSectionTitle("Resultado de la prueba")
                 SettingsGroupCard(
-                    modifier = Modifier.testTag("diag_report_card")
+                    modifier = Modifier
+                        .settingsCardEntrance(3)
+                        .testTag("diag_report_card"),
+                    accentGlow = accent
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),

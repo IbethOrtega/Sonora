@@ -1,10 +1,24 @@
 package com.example.ui.screens.home
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,14 +59,20 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -89,6 +109,30 @@ internal fun YtmHomeHeader(
 ) {
     val performanceMode = LocalPerformanceMode.current
     val palette = LocalSonoraPalette.current
+    val glowPulse = if (performanceMode) {
+        0.14f
+    } else {
+        val transition = rememberInfiniteTransition(label = "home_header_glow")
+        val value by transition.animateFloat(
+            initialValue = 0.10f,
+            targetValue = 0.20f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 5200, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "home_header_glow_alpha"
+        )
+        value
+    }
+
+    val profileInteraction = remember { MutableInteractionSource() }
+    val profilePressed by profileInteraction.collectIsPressedAsState()
+    val profileScale by animateFloatAsState(
+        targetValue = if (profilePressed) 0.90f else 1f,
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMedium),
+        label = "home_profile_scale"
+    )
+
     Box(
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -107,12 +151,24 @@ internal fun YtmHomeHeader(
             Box(
                 modifier = Modifier
                     .matchParentSize()
+                    .drawBehind {
+                        drawRect(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    accent.copy(alpha = glowPulse),
+                                    Color.Transparent
+                                ),
+                                center = Offset(size.width * 0.84f, size.height * 0.22f),
+                                radius = size.width * 0.85f
+                            )
+                        )
+                    }
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                if (palette.isDark) Color.Black.copy(alpha = 0.25f)
+                                if (palette.isDark) Color.Black.copy(alpha = 0.22f)
                                 else palette.background.copy(alpha = 0.35f),
-                                palette.background.copy(alpha = 0.72f),
+                                palette.background.copy(alpha = 0.68f),
                                 Color.Transparent
                             )
                         )
@@ -138,20 +194,37 @@ internal fun YtmHomeHeader(
                     Box(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
+                            .graphicsLayer {
+                                scaleX = profileScale
+                                scaleY = profileScale
+                            }
                             .clip(CircleShape)
-                            .clickable { onShowProfileMenu(true) }
+                            .clickable(
+                                interactionSource = profileInteraction,
+                                indication = LocalIndication.current
+                            ) { onShowProfileMenu(true) }
                             .testTag("home_profile_menu_button"),
                         contentAlignment = Alignment.Center
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(42.dp)
                                 .sonoraLiquidGlassSurface(
                                     shape = CircleShape,
                                     blurRadius = if (performanceMode) 0.dp else 14.dp,
                                     refractionHeight = 6.dp,
                                     refractionAmount = 10.dp,
-                                    surfaceAlpha = 0.46f
+                                    surfaceAlpha = 0.48f
+                                )
+                                .border(
+                                    width = 1.dp,
+                                    brush = Brush.linearGradient(
+                                        colors = listOf(
+                                            accent.copy(alpha = 0.55f),
+                                            palette.hairline
+                                        )
+                                    ),
+                                    shape = CircleShape
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
@@ -378,12 +451,13 @@ internal fun YtmHomeHeader(
                 }
             }
 
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = "Inicio",
                     style = MaterialTheme.typography.displayMedium.copy(
                         fontSize = 34.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.6).sp
                     ),
                     color = palette.textPrimary
                 )
@@ -423,24 +497,61 @@ internal fun MoodChipsStrip(
     ) {
         items(chips, key = { "chip_${it.title}" }, contentType = { "mood_chip" }) { chip ->
             val selected = chip.isSelected
+            val interactionSource = remember { MutableInteractionSource() }
+            val pressed by interactionSource.collectIsPressedAsState()
+            val scale by animateFloatAsState(
+                targetValue = if (pressed) 0.94f else 1f,
+                animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+                label = "mood_chip_scale"
+            )
+            val containerColor by animateColorAsState(
+                targetValue = if (selected) {
+                    accent.copy(alpha = if (palette.isDark) 0.24f else 0.16f)
+                } else {
+                    palette.surface
+                },
+                animationSpec = tween(220),
+                label = "mood_chip_bg"
+            )
+            val borderColor by animateColorAsState(
+                targetValue = if (selected) accent.copy(alpha = 0.62f) else palette.hairline,
+                animationSpec = tween(220),
+                label = "mood_chip_border"
+            )
+            val borderWidth by animateDpAsState(
+                targetValue = if (selected) 1.dp else 0.6.dp,
+                animationSpec = tween(220),
+                label = "mood_chip_bw"
+            )
+            val textColor by animateColorAsState(
+                targetValue = if (selected) palette.accentOnSurface else palette.textPrimary,
+                animationSpec = tween(220),
+                label = "mood_chip_text"
+            )
             Surface(
                 onClick = { onSelectChip(chip) },
+                interactionSource = interactionSource,
                 shape = RoundedCornerShape(50),
-                color = if (selected) palette.elevated else palette.surface,
+                color = containerColor,
+                border = BorderStroke(borderWidth, borderColor),
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .minimumInteractiveComponentSize()
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                    }
                     .testTag("home_mood_chip_${chip.title}")
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                    modifier = Modifier.padding(horizontal = 17.dp, vertical = 10.dp)
                 ) {
                     Text(
                         text = chip.title,
                         style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (selected) palette.accentOnSurface else palette.textPrimary,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = textColor,
                         maxLines = 1
                     )
                 }
@@ -456,30 +567,64 @@ internal fun LikedSongsQuickAccessCard(
     onClick: () -> Unit
 ) {
     val palette = LocalSonoraPalette.current
-    GlassCard(
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.975f else 1f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+        label = "liked_card_scale"
+    )
+    val tileTop = remember(palette.buttonAccent) { lerp(palette.buttonAccent, Color.White, 0.24f) }
+    val tileBottom = remember(palette.buttonAccent) { lerp(palette.buttonAccent, Color.Black, 0.22f) }
+    val shape = RoundedCornerShape(22.dp)
+
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .heightIn(min = 48.dp)
-            .testTag("home_liked_songs_card"),
-        shape = RoundedCornerShape(18.dp),
-        onClick = onClick
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(shape)
+            .background(palette.surface)
+            .drawBehind {
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            palette.buttonAccent.copy(alpha = if (palette.isDark) 0.16f else 0.10f),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.12f, size.height * 0.5f),
+                        radius = size.width * 0.65f
+                    )
+                )
+            }
+            .border(BorderStroke(0.7.dp, palette.hairline), shape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick
+            )
+            .testTag("home_liked_songs_card")
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 14.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(14.dp))
                     .background(
                         Brush.linearGradient(
-                            colors = listOf(palette.buttonAccent, palette.buttonAccent.copy(alpha = 0.65f))
+                            colors = listOf(tileTop, palette.buttonAccent, tileBottom)
                         )
-                    ),
+                    )
+                    .border(0.6.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(14.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -489,11 +634,11 @@ internal fun LikedSongsQuickAccessCard(
                     modifier = Modifier.size(22.dp)
                 )
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(13.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "Tus Me gusta",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = palette.textPrimary
                 )
                 Text(
@@ -502,11 +647,20 @@ internal fun LikedSongsQuickAccessCard(
                     color = palette.textSecondary
                 )
             }
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                contentDescription = "Abrir Tus Me gusta",
-                tint = palette.textSecondary
-            )
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(palette.controlFill.copy(alpha = 0.65f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = "Abrir Tus Me gusta",
+                    tint = palette.textSecondary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }

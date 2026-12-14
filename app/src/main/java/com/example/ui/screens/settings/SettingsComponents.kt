@@ -3,12 +3,28 @@ package com.example.ui.screens.settings
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,7 +57,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -49,6 +67,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -62,40 +82,122 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.AppIconVariant
+import com.example.model.GlassStyle
 import com.example.ui.components.GlassCard
 import com.example.ui.components.SonoraIosSwitch
+import com.example.ui.theme.LocalPerformanceMode
+import com.example.ui.theme.LocalSonoraAccent
+import com.example.ui.theme.LocalSonoraGlassStyle
 import com.example.ui.theme.LocalSonoraPalette
 import com.example.ui.theme.applyAccentBrightness
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
-@Composable
-fun SettingsGroupCard(
-    modifier: Modifier = Modifier,
-    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
-) {
-    GlassCard(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(24.dp),
-        borderWidth = 0.5.dp
-    ) {
-        Column(content = content)
+fun Modifier.settingsCardEntrance(index: Int = 0): Modifier = composed {
+    val performanceMode = LocalPerformanceMode.current
+    if (performanceMode) return@composed this
+
+    val progress = remember(index) { Animatable(0f) }
+    LaunchedEffect(index) {
+        val staggerMs = (index.coerceIn(0, 8) * 32L)
+        if (staggerMs > 0L) delay(staggerMs)
+        progress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
+        )
+    }
+    val p = progress.value
+    this.graphicsLayer {
+        alpha = p
+        translationY = (1f - p) * 22f
+        val s = 0.965f + (0.035f * p)
+        scaleX = s
+        scaleY = s
     }
 }
 
 @Composable
-fun SettingsSectionTitle(title: String) {
-    Text(
-        text = title.uppercase(),
-        style = MaterialTheme.typography.labelMedium.copy(
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 12.sp,
-            letterSpacing = 0.8.sp
-        ),
-        color = LocalSonoraPalette.current.textSecondary,
-        modifier = Modifier.padding(start = 26.dp, end = 24.dp, top = 4.dp, bottom = 8.dp)
-    )
+fun SettingsGroupCard(
+    modifier: Modifier = Modifier,
+    accentGlow: Color? = null,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
+) {
+    val palette = LocalSonoraPalette.current
+    val glassStyle = LocalSonoraGlassStyle.current
+    val shape = RoundedCornerShape(24.dp)
+    GlassCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        shape = shape,
+        borderWidth = 0.65.dp
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (glassStyle == GlassStyle.LIQUID) {
+                        Modifier.drawBehind {
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = if (palette.isDark) 0.055f else 0.35f),
+                                        Color.Transparent
+                                    ),
+                                    startY = 0f,
+                                    endY = size.height * 0.45f
+                                )
+                            )
+                            if (accentGlow != null) {
+                                drawRect(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(
+                                            accentGlow.copy(alpha = if (palette.isDark) 0.14f else 0.08f),
+                                            Color.Transparent
+                                        ),
+                                        center = Offset(size.width * 0.12f, size.height * 0.15f),
+                                        radius = size.width * 0.72f
+                                    )
+                                )
+                            }
+                        }
+                    } else {
+                        Modifier
+                    }
+                )
+        ) {
+            Column(content = content)
+        }
+    }
+}
+
+@Composable
+fun SettingsSectionTitle(
+    title: String,
+    modifier: Modifier = Modifier
+) {
+    val accent = LocalSonoraPalette.current.accentOnSurface
+    Row(
+        modifier = modifier.padding(start = 24.dp, end = 24.dp, top = 6.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(accent.copy(alpha = 0.85f))
+        )
+        Text(
+            text = title.uppercase(),
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.5.sp,
+                letterSpacing = 1.05.sp
+            ),
+            color = LocalSonoraPalette.current.textSecondary
+        )
+    }
 }
 
 @Composable
@@ -114,21 +216,403 @@ fun SettingsHairlineDivider(
 fun SettingsIconTile(
     icon: ImageVector,
     tileColor: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    size: Dp = 36.dp,
+    iconSize: Dp = 19.dp
 ) {
+    val topHighlight = remember(tileColor) { lerp(tileColor, Color.White, 0.24f) }
+    val bottomShade = remember(tileColor) { lerp(tileColor, Color.Black, 0.20f) }
+    val shape = RoundedCornerShape(11.dp)
     Box(
         modifier = modifier
-            .size(32.dp)
-            .clip(RoundedCornerShape(9.dp))
-            .background(tileColor),
+            .size(size)
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(topHighlight, tileColor, bottomShade)
+                )
+            )
+            .border(0.6.dp, Color.White.copy(alpha = 0.28f), shape),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = Color.White,
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(iconSize)
         )
+    }
+}
+
+@Composable
+fun SettingsBentoCard(
+    icon: ImageVector,
+    tileColor: Color,
+    title: String,
+    subtitle: String,
+    valueText: String? = null,
+    badgeText: String? = null,
+    accent: Color,
+    tag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalSonoraPalette.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.965f else 1f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+        label = "bento_card_scale"
+    )
+    val shape = RoundedCornerShape(22.dp)
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(shape)
+            .background(palette.surface)
+            .drawBehind {
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            tileColor.copy(alpha = if (palette.isDark) 0.20f else 0.12f),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.18f, size.height * 0.16f),
+                        radius = size.width * 0.95f
+                    )
+                )
+            }
+            .border(
+                BorderStroke(0.75.dp, palette.hairline),
+                shape
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick
+            )
+            .padding(14.dp)
+            .testTag(tag)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SettingsIconTile(
+                    icon = icon,
+                    tileColor = tileColor,
+                    size = 40.dp,
+                    iconSize = 21.dp
+                )
+                if (!badgeText.isNullOrBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = accent.copy(alpha = 0.20f),
+                        border = BorderStroke(0.5.dp, accent.copy(alpha = 0.45f))
+                    ) {
+                        Text(
+                            text = badgeText,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = palette.accentOnSurface,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(palette.controlFill.copy(alpha = 0.65f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = "Abrir $title",
+                            tint = palette.textSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = palette.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            if (!valueText.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = palette.elevated.copy(alpha = 0.85f),
+                    border = BorderStroke(0.5.dp, palette.hairline)
+                ) {
+                    Text(
+                        text = valueText,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = palette.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SettingsMenuCard(
+    icon: ImageVector,
+    tileColor: Color,
+    title: String,
+    subtitle: String? = null,
+    valueText: String? = null,
+    badgeText: String? = null,
+    accent: Color,
+    tag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalSonoraPalette.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.975f else 1f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+        label = "menu_card_scale"
+    )
+    val shape = RoundedCornerShape(20.dp)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(shape)
+            .background(palette.surface)
+            .drawBehind {
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(
+                            tileColor.copy(alpha = if (palette.isDark) 0.13f else 0.08f),
+                            Color.Transparent
+                        ),
+                        startX = 0f,
+                        endX = size.width * 0.48f
+                    )
+                )
+            }
+            .border(BorderStroke(0.65.dp, palette.hairline), shape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick
+            )
+            .padding(horizontal = 14.dp, vertical = 13.dp)
+            .testTag(tag)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SettingsIconTile(
+                icon = icon,
+                tileColor = tileColor,
+                size = 38.dp,
+                iconSize = 20.dp
+            )
+            Spacer(Modifier.width(13.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = palette.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (!badgeText.isNullOrBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = accent.copy(alpha = 0.22f),
+                            border = BorderStroke(0.5.dp, accent.copy(alpha = 0.45f))
+                        ) {
+                            Text(
+                                text = badgeText,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = palette.accentOnSurface,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+                if (!subtitle.isNullOrBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (!valueText.isNullOrBlank()) {
+                Spacer(Modifier.width(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = palette.elevated,
+                    border = BorderStroke(0.5.dp, palette.hairline)
+                ) {
+                    Text(
+                        text = valueText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(palette.controlFill.copy(alpha = 0.55f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = "Abrir $title",
+                    tint = palette.textSecondary,
+                    modifier = Modifier.size(17.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun SettingsSwitchCard(
+    icon: ImageVector,
+    tileColor: Color,
+    title: String,
+    subtitle: String? = null,
+    checked: Boolean,
+    tag: String,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalSonoraPalette.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.975f else 1f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+        label = "switch_card_scale"
+    )
+    val animatedBorderColor by animateColorAsState(
+        targetValue = if (checked) tileColor.copy(alpha = 0.55f) else palette.hairline,
+        animationSpec = tween(240),
+        label = "switch_card_border"
+    )
+    val animatedGlowAlpha by animateFloatAsState(
+        targetValue = if (checked) (if (palette.isDark) 0.16f else 0.10f) else 0f,
+        animationSpec = tween(240),
+        label = "switch_card_glow"
+    )
+    val shape = RoundedCornerShape(20.dp)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(shape)
+            .background(palette.surface)
+            .drawBehind {
+                if (animatedGlowAlpha > 0.005f) {
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(
+                                tileColor.copy(alpha = animatedGlowAlpha),
+                                Color.Transparent
+                            ),
+                            startX = 0f,
+                            endX = size.width * 0.75f
+                        )
+                    )
+                }
+            }
+            .border(BorderStroke(0.8.dp, animatedBorderColor), shape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current
+            ) { onCheckedChange(!checked) }
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SettingsIconTile(
+                icon = icon,
+                tileColor = tileColor,
+                size = 38.dp,
+                iconSize = 20.dp
+            )
+            Spacer(Modifier.width(13.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = palette.textPrimary
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textSecondary
+                    )
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            SonoraIosSwitch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                modifier = Modifier.testTag(tag)
+            )
+        }
     }
 }
 
@@ -145,11 +629,26 @@ fun SettingsSubmenuRow(
     onClick: () -> Unit
 ) {
     val palette = LocalSonoraPalette.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.982f else 1f,
+        animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium),
+        label = "submenu_row_scale"
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .clickable(onClick = onClick)
+            .heightIn(min = 56.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick
+            )
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .testTag(tag),
         verticalAlignment = Alignment.CenterVertically
@@ -224,11 +723,25 @@ fun SettingsSwitchRow(
     onCheckedChange: (Boolean) -> Unit
 ) {
     val palette = LocalSonoraPalette.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.985f else 1f,
+        animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium),
+        label = "switch_row_scale"
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .clickable { onCheckedChange(!checked) }
+            .heightIn(min = 56.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current
+            ) { onCheckedChange(!checked) }
             .padding(horizontal = 16.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -269,11 +782,26 @@ fun SettingsActionRow(
     onClick: () -> Unit
 ) {
     val palette = LocalSonoraPalette.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.982f else 1f,
+        animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium),
+        label = "action_row_scale"
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .clickable(onClick = onClick)
+            .heightIn(min = 56.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick
+            )
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .testTag(tag),
         verticalAlignment = Alignment.CenterVertically
@@ -323,11 +851,32 @@ fun SettingsRadioOptionRow(
     onClick: () -> Unit
 ) {
     val palette = LocalSonoraPalette.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.982f else 1f,
+        animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium),
+        label = "radio_row_scale"
+    )
+    val rowBg by animateColorAsState(
+        targetValue = if (selected) accent.copy(alpha = if (palette.isDark) 0.11f else 0.08f) else Color.Transparent,
+        animationSpec = tween(220),
+        label = "radio_row_bg"
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .clickable(onClick = onClick)
+            .heightIn(min = 56.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .background(rowBg)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick
+            )
             .padding(horizontal = 16.dp, vertical = 11.dp)
             .testTag(tag),
         verticalAlignment = Alignment.CenterVertically
@@ -335,7 +884,9 @@ fun SettingsRadioOptionRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                ),
                 color = palette.textPrimary
             )
             if (!subtitle.isNullOrBlank()) {
@@ -348,15 +899,30 @@ fun SettingsRadioOptionRow(
             }
         }
         Spacer(Modifier.width(12.dp))
-        if (selected) {
-            Icon(
-                imageVector = Icons.Rounded.Check,
-                contentDescription = "Seleccionado",
-                tint = palette.accentOnSurface,
-                modifier = Modifier.size(22.dp)
-            )
-        } else {
-            Spacer(Modifier.size(22.dp))
+        Box(
+            modifier = Modifier.size(24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = selected,
+                enter = scaleIn(spring(dampingRatio = 0.65f)) + fadeIn(tween(180)),
+                exit = scaleOut(tween(140)) + fadeOut(tween(140))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(accent.copy(alpha = 0.22f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = "Seleccionado",
+                        tint = palette.accentOnSurface,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
         }
     }
 }

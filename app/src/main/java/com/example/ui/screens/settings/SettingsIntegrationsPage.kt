@@ -79,7 +79,10 @@ fun SettingsIntegrationsPage(
     ) {
         item {
             SettingsSectionTitle("ListenBrainz Scrobbler")
-            SettingsGroupCard {
+            SettingsGroupCard(
+                modifier = Modifier.settingsCardEntrance(0),
+                accentGlow = Color(0xFFEB743B)
+            ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -176,7 +179,10 @@ fun SettingsIntegrationsPage(
 
         item {
             SettingsSectionTitle("Last.fm AudioScrobbler")
-            SettingsGroupCard {
+            SettingsGroupCard(
+                modifier = Modifier.settingsCardEntrance(1),
+                accentGlow = Color(0xFFD51007)
+            ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -301,7 +307,10 @@ fun SettingsIntegrationsPage(
 
         item {
             SettingsSectionTitle("Discord Rich Presence")
-            SettingsGroupCard {
+            SettingsGroupCard(
+                modifier = Modifier.settingsCardEntrance(2),
+                accentGlow = Color(0xFF5865F2)
+            ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)

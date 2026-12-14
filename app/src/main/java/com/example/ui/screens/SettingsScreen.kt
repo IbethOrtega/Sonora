@@ -4,11 +4,23 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -78,7 +90,9 @@ import coil.compose.AsyncImage
 import com.example.BuildConfig
 import com.example.ui.components.GlassCard
 import com.example.ui.components.sonoraLiquidGlassSurface
+import com.example.ui.components.sonoraPressScale
 import com.example.ui.screens.settings.*
+import com.example.ui.theme.LocalPerformanceMode
 import com.example.ui.theme.LocalSonoraAccent
 import com.example.ui.theme.LocalSonoraPalette
 import com.example.ui.theme.SonoraSuccess
@@ -309,7 +323,8 @@ fun SettingsScreen(
             .statusBarsPadding()
             .testTag("settings_screen")
     ) {
-        // Persistent Top Header with Liquid Glass Back Button
+        // Persistent Top Header with Liquid Glass Back Button + Animated Title
+        val performanceMode = LocalPerformanceMode.current
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -325,6 +340,7 @@ fun SettingsScreen(
                     }
                 },
                 modifier = Modifier
+                    .sonoraPressScale(0.92f)
                     .sonoraLiquidGlassSurface(
                         shape = CircleShape,
                         blurRadius = 8.dp,
@@ -341,30 +357,48 @@ fun SettingsScreen(
                     tint = palette.textPrimary
                 )
             }
-            Spacer(Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = currentPage.title,
-                    style = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.Bold),
-                    color = palette.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = currentPage.subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+            Spacer(Modifier.width(12.dp))
+            AnimatedContent(
+                targetState = currentPage,
+                transitionSpec = {
+                    if (performanceMode) {
+                        fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                    } else {
+                        (slideInVertically(tween(220)) { it / 4 } + fadeIn(tween(220))) togetherWith
+                            (slideOutVertically(tween(160)) { -it / 4 } + fadeOut(tween(160)))
+                    }
+                },
+                label = "settings_header_title",
+                modifier = Modifier.weight(1f)
+            ) { headerPage ->
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = headerPage.title,
+                        style = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.Bold),
+                        color = palette.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = headerPage.subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
 
-        if (statusBanner != null) {
+        AnimatedVisibility(
+            visible = statusBanner != null,
+            enter = expandVertically(tween(220)) + fadeIn(tween(220)),
+            exit = shrinkVertically(tween(180)) + fadeOut(tween(180))
+        ) {
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = palette.elevated,
-                border = BorderStroke(0.5.dp, accent.copy(alpha = 0.65f)),
+                border = BorderStroke(0.7.dp, accent.copy(alpha = 0.65f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 4.dp)
@@ -380,7 +414,26 @@ fun SettingsScreen(
 
         AnimatedContent(
             targetState = currentPage,
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            transitionSpec = {
+                if (performanceMode) {
+                    fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                } else {
+                    val forward = targetState != SettingsPage.ROOT
+                    if (forward) {
+                        (slideInHorizontally(tween(280, easing = FastOutSlowInEasing)) { it / 4 } +
+                            fadeIn(tween(260)) +
+                            scaleIn(initialScale = 0.97f, animationSpec = tween(260))) togetherWith
+                            (slideOutHorizontally(tween(220)) { -it / 7 } +
+                                fadeOut(tween(180)))
+                    } else {
+                        (slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { -it / 6 } +
+                            fadeIn(tween(240))) togetherWith
+                            (slideOutHorizontally(tween(220)) { it / 4 } +
+                                fadeOut(tween(180)) +
+                                scaleOut(targetScale = 0.97f, animationSpec = tween(200)))
+                    }
+                }
+            },
             label = "settings_submenu_transition",
             modifier = Modifier.weight(1f)
         ) { page ->
@@ -400,15 +453,17 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(bottom = bottomContentPadding)
                     ) {
-                        // Search Bar (Apple Music / iOS Settings style)
-                        item {
+                        // Modern Liquid Glass Search Bar
+                        item(key = "settings_search_bar") {
                             Box(
                                 modifier = Modifier
+                                    .settingsCardEntrance(0)
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 6.dp)
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .clip(RoundedCornerShape(18.dp))
                                     .background(palette.surface)
-                                    .padding(horizontal = 14.dp, vertical = 11.dp)
+                                    .border(0.65.dp, palette.hairline, RoundedCornerShape(18.dp))
+                                    .padding(horizontal = 14.dp, vertical = 12.dp)
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -417,8 +472,8 @@ fun SettingsScreen(
                                     Icon(
                                         imageVector = Icons.Rounded.Search,
                                         contentDescription = null,
-                                        tint = palette.textSecondary,
-                                        modifier = Modifier.size(18.dp)
+                                        tint = accent,
+                                        modifier = Modifier.size(19.dp)
                                     )
                                     Spacer(Modifier.width(10.dp))
                                     Box(modifier = Modifier.weight(1f)) {
@@ -440,7 +495,11 @@ fun SettingsScreen(
                                                 .testTag("settings_search_input")
                                         )
                                     }
-                                    if (searchQuery.isNotEmpty()) {
+                                    AnimatedVisibility(
+                                        visible = searchQuery.isNotEmpty(),
+                                        enter = scaleIn() + fadeIn(),
+                                        exit = scaleOut() + fadeOut()
+                                    ) {
                                         Icon(
                                             imageVector = Icons.Rounded.Close,
                                             contentDescription = "Limpiar búsqueda",
@@ -452,19 +511,15 @@ fun SettingsScreen(
                                     }
                                 }
                             }
-                            Spacer(Modifier.height(6.dp))
+                            Spacer(Modifier.height(8.dp))
                         }
 
                         if (searchQuery.isNotBlank()) {
-                            item {
+                            item(key = "settings_search_results") {
                                 SettingsSectionTitle("Resultados")
                                 if (filteredSearch.isEmpty()) {
-                                    GlassCard(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp),
-                                        shape = RoundedCornerShape(20.dp),
-                                        borderWidth = 0.dp
+                                    SettingsGroupCard(
+                                        modifier = Modifier.settingsCardEntrance(1)
                                     ) {
                                         Text(
                                             text = "No se encontraron ajustes para «$searchQuery»",
@@ -474,86 +529,102 @@ fun SettingsScreen(
                                         )
                                     }
                                 } else {
-                                    GlassCard(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp),
-                                        shape = RoundedCornerShape(20.dp),
-                                        borderWidth = 0.dp
-                                    ) {
-                                        Column {
-                                            filteredSearch.forEachIndexed { idx, entry ->
-                                                SettingsSubmenuRow(
-                                                    icon = entry.icon,
-                                                    tileColor = entry.tileColor,
-                                                    title = entry.title,
-                                                    subtitle = entry.subtitle,
-                                                    accent = accent,
-                                                    tag = entry.tag,
-                                                    onClick = {
-                                                        searchQuery = ""
-                                                        if (entry.tag == "search_item_stats") {
-                                                            onOpenStats()
-                                                        } else {
-                                                            currentPage = entry.targetPage
-                                                        }
+                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        filteredSearch.forEachIndexed { idx, entry ->
+                                            SettingsMenuCard(
+                                                icon = entry.icon,
+                                                tileColor = entry.tileColor,
+                                                title = entry.title,
+                                                subtitle = entry.subtitle,
+                                                accent = accent,
+                                                tag = entry.tag,
+                                                modifier = Modifier.settingsCardEntrance(idx),
+                                                onClick = {
+                                                    searchQuery = ""
+                                                    if (entry.tag == "search_item_stats") {
+                                                        onOpenStats()
+                                                    } else {
+                                                        currentPage = entry.targetPage
                                                     }
-                                                )
-                                                if (idx < filteredSearch.lastIndex) SettingsHairlineDivider(58.dp)
-                                            }
+                                                }
+                                            )
                                         }
                                     }
                                 }
                                 Spacer(Modifier.height(18.dp))
                             }
                         } else {
-                            // Section: Google / YouTube Music Account (Moved cleanly here from Library)
-                            item {
+                            // Section: Google / YouTube Music Account Hero Card
+                            item(key = "settings_account_section") {
                                 SettingsSectionTitle("Cuenta y sincronización")
-                                GlassCard(
+                                SettingsGroupCard(
+                                    accentGlow = if (accountSession != null) SonoraSuccess else accent,
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp)
-                                        .testTag("account_connection_card"),
-                                    shape = RoundedCornerShape(20.dp),
-                                    borderWidth = 0.dp
+                                        .settingsCardEntrance(1)
+                                        .testTag("account_connection_card")
                                 ) {
                                     Column(modifier = Modifier.padding(16.dp)) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            if (accountSession != null && accountSession!!.avatarUrl.isNotBlank()) {
-                                                AsyncImage(
-                                                    model = accountSession!!.avatarUrl,
-                                                    contentDescription = accountSession!!.accountName,
-                                                    contentScale = ContentScale.Crop,
-                                                    modifier = Modifier
-                                                        .size(52.dp)
-                                                        .clip(CircleShape)
-                                                )
-                                            } else {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(52.dp)
-                                                        .clip(CircleShape)
-                                                        .background(palette.elevated),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(56.dp)
+                                                    .clip(CircleShape)
+                                                    .background(palette.elevated)
+                                                    .border(
+                                                        1.dp,
+                                                        if (accountSession != null) SonoraSuccess.copy(alpha = 0.55f) else palette.hairline,
+                                                        CircleShape
+                                                    ),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                if (accountSession != null && accountSession!!.avatarUrl.isNotBlank()) {
+                                                    AsyncImage(
+                                                        model = accountSession!!.avatarUrl,
+                                                        contentDescription = accountSession!!.accountName,
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier
+                                                            .fillMaxSize()
+                                                            .padding(2.dp)
+                                                            .clip(CircleShape)
+                                                    )
+                                                } else {
                                                     Icon(
                                                         imageVector = Icons.Rounded.AccountCircle,
                                                         contentDescription = null,
                                                         tint = if (accountSession != null) SonoraSuccess else palette.textPrimary,
-                                                        modifier = Modifier.size(30.dp)
+                                                        modifier = Modifier.size(32.dp)
                                                     )
                                                 }
                                             }
                                             Spacer(Modifier.width(14.dp))
                                             Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = accountSession?.accountName ?: "Sin cuenta conectada",
-                                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                                    color = palette.textPrimary,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    Text(
+                                                        text = accountSession?.accountName ?: "Sin cuenta conectada",
+                                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                                        color = palette.textPrimary,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f, fill = false)
+                                                    )
+                                                    if (accountSession != null) {
+                                                        Surface(
+                                                            shape = RoundedCornerShape(50),
+                                                            color = SonoraSuccess.copy(alpha = 0.16f),
+                                                            border = BorderStroke(0.5.dp, SonoraSuccess.copy(alpha = 0.45f))
+                                                        ) {
+                                                            Text(
+                                                                text = "Activa",
+                                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                                color = SonoraSuccess,
+                                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                }
                                                 Spacer(Modifier.height(2.dp))
                                                 Text(
                                                     text = if (accountSession != null) {
@@ -579,9 +650,10 @@ fun SettingsScreen(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .height(48.dp)
+                                                    .sonoraPressScale(0.97f)
                                                     .testTag("settings_signin_button")
                                             ) {
-                                                Text("Conectar con Google / YouTube Music")
+                                                Text("Conectar con Google / YouTube Music", fontWeight = FontWeight.SemiBold)
                                             }
                                         } else {
                                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -591,11 +663,12 @@ fun SettingsScreen(
                                                         statusBanner = "Sincronizando historial y biblioteca..."
                                                     },
                                                     enabled = !isSyncingYt,
-                                                    border = BorderStroke(0.5.dp, palette.hairline),
+                                                    border = BorderStroke(0.75.dp, palette.hairline),
                                                     shape = RoundedCornerShape(14.dp),
                                                     modifier = Modifier
                                                         .weight(1f)
-                                                        .height(46.dp)
+                                                        .height(48.dp)
+                                                        .sonoraPressScale(0.97f)
                                                         .testTag("settings_sync_button")
                                                 ) {
                                                     Icon(Icons.Rounded.Sync, contentDescription = null, tint = palette.textPrimary, modifier = Modifier.size(18.dp))
@@ -604,11 +677,12 @@ fun SettingsScreen(
                                                 }
                                                 OutlinedButton(
                                                     onClick = onSignOut,
-                                                    border = BorderStroke(0.5.dp, palette.accentOnSurface.copy(alpha = 0.5f)),
+                                                    border = BorderStroke(0.75.dp, palette.accentOnSurface.copy(alpha = 0.5f)),
                                                     shape = RoundedCornerShape(14.dp),
                                                     modifier = Modifier
                                                         .weight(1f)
-                                                        .height(46.dp)
+                                                        .height(48.dp)
+                                                        .sonoraPressScale(0.97f)
                                                         .testTag("settings_signout_button")
                                                 ) {
                                                     Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, tint = palette.accentOnSurface, modifier = Modifier.size(18.dp))
@@ -632,9 +706,9 @@ fun SettingsScreen(
                                 }
                             }
 
-                            // Navigable iOS Grouped Submenus
-                            item {
-                                Spacer(Modifier.height(18.dp))
+                            // Section: Featured 2-column Bento cards + Individual Menu Cards
+                            item(key = "settings_preferences_cards") {
+                                Spacer(Modifier.height(20.dp))
                                 SettingsSectionTitle("Preferencias")
                                 val activeOffsetMs = settings.lyricsOffsetFor(playbackState.currentTrack?.videoId)
                                 val lyricsValue = if (activeOffsetMs > 0) "+${activeOffsetMs} ms" else "${activeOffsetMs} ms"
@@ -642,140 +716,144 @@ fun SettingsScreen(
                                     settings.lastFmEnabled ||
                                     settings.discordRpcEnabled
 
-                                GlassCard(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp),
-                                    shape = RoundedCornerShape(20.dp),
-                                    borderWidth = 0.dp
-                                ) {
-                                    Column {
-                                        SettingsSubmenuRow(
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    // Featured 2-column Bento Pair
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp)
+                                            .settingsCardEntrance(2),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        SettingsBentoCard(
                                             icon = Icons.Rounded.Headphones,
                                             tileColor = Color(0xFFFF3B30),
                                             title = "Reproducción y sonido",
+                                            subtitle = "Audio, EQ y AutoMix",
                                             valueText = settings.wifiAudioQuality.label,
                                             badgeText = if (settings.dolbyAtmosEnabled) "ATMOS" else if (settings.spatialAudioEnabled) "360°" else null,
                                             accent = accent,
                                             tag = "settings_submenu_audio",
-                                            onClick = { currentPage = SettingsPage.AUDIO_QUALITY }
+                                            onClick = { currentPage = SettingsPage.AUDIO_QUALITY },
+                                            modifier = Modifier.weight(1f)
                                         )
-                                        SettingsHairlineDivider(58.dp)
-                                        SettingsSubmenuRow(
+                                        SettingsBentoCard(
                                             icon = Icons.Rounded.Palette,
                                             tileColor = Color(0xFFAF52DE),
                                             title = "Apariencia e ícono",
+                                            subtitle = "Tema, cristal y estilo",
                                             valueText = settings.accentPreset.label.substringBefore(" "),
                                             accent = accent,
                                             tag = "settings_submenu_appearance",
-                                            onClick = { currentPage = SettingsPage.APPEARANCE }
-                                        )
-                                        SettingsHairlineDivider(58.dp)
-                                        SettingsSubmenuRow(
-                                            icon = Icons.Rounded.Lyrics,
-                                            tileColor = Color(0xFF32ADE6),
-                                            title = "Letras sincronizadas",
-                                            valueText = lyricsValue,
-                                            accent = accent,
-                                            tag = "settings_submenu_lyrics",
-                                            onClick = { currentPage = SettingsPage.LYRICS }
-                                        )
-                                        SettingsHairlineDivider(58.dp)
-                                        SettingsSubmenuRow(
-                                            icon = Icons.Rounded.Folder,
-                                            tileColor = Color(0xFF0A84FF),
-                                            title = "Descargas y respaldo",
-                                            valueText = "${downloadedTracks.size}",
-                                            accent = accent,
-                                            tag = "settings_submenu_storage",
-                                            onClick = { currentPage = SettingsPage.STORAGE_BACKUP }
-                                        )
-                                        SettingsHairlineDivider(58.dp)
-                                        SettingsSubmenuRow(
-                                            icon = Icons.Rounded.Hub,
-                                            tileColor = Color(0xFF5856D6),
-                                            title = "Scrobbling y Discord",
-                                            valueText = if (anyIntegrationActive) "Activo" else "Inactivo",
-                                            accent = accent,
-                                            tag = "settings_submenu_integrations",
-                                            onClick = { currentPage = SettingsPage.INTEGRATIONS }
-                                        )
-                                        SettingsHairlineDivider(58.dp)
-                                        SettingsActionRow(
-                                            icon = Icons.Rounded.BarChart,
-                                            tileColor = Color(0xFF30D158),
-                                            title = "Estadísticas de escucha",
-                                            subtitle = "Top canciones, artistas y tiempo total",
-                                            tag = "settings_action_stats",
-                                            onClick = onOpenStats
-                                        )
-                                        SettingsHairlineDivider(58.dp)
-                                        SettingsSubmenuRow(
-                                            icon = Icons.Rounded.BugReport,
-                                            tileColor = Color(0xFF30D158),
-                                            title = "Diagnóstico",
-                                            subtitle = "Probar portada animada y registros",
-                                            accent = accent,
-                                            tag = "settings_submenu_diagnostics",
-                                            onClick = { currentPage = SettingsPage.DIAGNOSTICS }
-                                        )
-                                        SettingsHairlineDivider(58.dp)
-                                        SettingsSubmenuRow(
-                                            icon = Icons.Rounded.Info,
-                                            tileColor = Color(0xFF636366),
-                                            title = "Acerca de Sonora",
-                                            valueText = "v${BuildConfig.VERSION_NAME}",
-                                            badgeText = if (updateCheckState is UpdateCheckUiState.UpdateAvailable) "NUEVA" else null,
-                                            accent = accent,
-                                            tag = "settings_submenu_about",
-                                            onClick = { currentPage = SettingsPage.ABOUT }
+                                            onClick = { currentPage = SettingsPage.APPEARANCE },
+                                            modifier = Modifier.weight(1f)
                                         )
                                     }
+
+                                    // Individual Floating Cards
+                                    SettingsMenuCard(
+                                        icon = Icons.Rounded.Lyrics,
+                                        tileColor = Color(0xFF32ADE6),
+                                        title = "Letras sincronizadas",
+                                        subtitle = "Ajusta el desfase por canción y recarga letras",
+                                        valueText = lyricsValue,
+                                        accent = accent,
+                                        tag = "settings_submenu_lyrics",
+                                        modifier = Modifier.settingsCardEntrance(3),
+                                        onClick = { currentPage = SettingsPage.LYRICS }
+                                    )
+                                    SettingsMenuCard(
+                                        icon = Icons.Rounded.Folder,
+                                        tileColor = Color(0xFF0A84FF),
+                                        title = "Descargas y respaldo",
+                                        subtitle = "Almacenamiento sin conexión, caché y copias JSON",
+                                        valueText = "${downloadedTracks.size}",
+                                        accent = accent,
+                                        tag = "settings_submenu_storage",
+                                        modifier = Modifier.settingsCardEntrance(4),
+                                        onClick = { currentPage = SettingsPage.STORAGE_BACKUP }
+                                    )
+                                    SettingsMenuCard(
+                                        icon = Icons.Rounded.Hub,
+                                        tileColor = Color(0xFF5856D6),
+                                        title = "Scrobbling y Discord",
+                                        subtitle = "ListenBrainz, Last.fm y estado en vivo",
+                                        valueText = if (anyIntegrationActive) "Activo" else "Inactivo",
+                                        accent = accent,
+                                        tag = "settings_submenu_integrations",
+                                        modifier = Modifier.settingsCardEntrance(5),
+                                        onClick = { currentPage = SettingsPage.INTEGRATIONS }
+                                    )
+                                    SettingsMenuCard(
+                                        icon = Icons.Rounded.BarChart,
+                                        tileColor = Color(0xFF30D158),
+                                        title = "Estadísticas de escucha",
+                                        subtitle = "Top canciones, artistas y tiempo total",
+                                        accent = accent,
+                                        tag = "settings_action_stats",
+                                        modifier = Modifier.settingsCardEntrance(6),
+                                        onClick = onOpenStats
+                                    )
+                                    SettingsMenuCard(
+                                        icon = Icons.Rounded.BugReport,
+                                        tileColor = Color(0xFF34C759),
+                                        title = "Diagnóstico",
+                                        subtitle = "Probar portada animada y registros",
+                                        accent = accent,
+                                        tag = "settings_submenu_diagnostics",
+                                        modifier = Modifier.settingsCardEntrance(7),
+                                        onClick = { currentPage = SettingsPage.DIAGNOSTICS }
+                                    )
+                                    SettingsMenuCard(
+                                        icon = Icons.Rounded.Info,
+                                        tileColor = Color(0xFF636366),
+                                        title = "Acerca de Sonora",
+                                        subtitle = "Actualizaciones dentro de la app y GitHub",
+                                        valueText = "v${BuildConfig.VERSION_NAME}",
+                                        badgeText = if (updateCheckState is UpdateCheckUiState.UpdateAvailable) "NUEVA" else null,
+                                        accent = accent,
+                                        tag = "settings_submenu_about",
+                                        modifier = Modifier.settingsCardEntrance(8),
+                                        onClick = { currentPage = SettingsPage.ABOUT }
+                                    )
                                 }
                             }
 
-                            // Quick Audio Access Toggles
-                            item {
-                                Spacer(Modifier.height(18.dp))
+                            // Quick Audio Access Toggle Cards
+                            item(key = "settings_quick_audio_cards") {
+                                Spacer(Modifier.height(20.dp))
                                 SettingsSectionTitle("Accesos rápidos de sonido")
-                                GlassCard(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp),
-                                    shape = RoundedCornerShape(20.dp),
-                                    borderWidth = 0.dp
-                                ) {
-                                    Column {
-                                        SettingsSwitchRow(
-                                            icon = Icons.Rounded.SurroundSound,
-                                            tileColor = Color(0xFF5856D6),
-                                            title = "Dolby Atmos",
-                                            subtitle = "Sonido envolvente y profundidad",
-                                            checked = settings.dolbyAtmosEnabled,
-                                            tag = "root_switch_dolby_atmos",
-                                            onCheckedChange = { viewModel.setDolbyAtmosEnabled(it) }
-                                        )
-                                        SettingsHairlineDivider(58.dp)
-                                        SettingsSwitchRow(
-                                            icon = Icons.Rounded.SpatialAudio,
-                                            tileColor = Color(0xFF0A84FF),
-                                            title = "Audio Espacial",
-                                            subtitle = "Amplitud sonora 360°",
-                                            checked = settings.spatialAudioEnabled,
-                                            tag = "root_switch_spatial_audio",
-                                            onCheckedChange = { viewModel.setSpatialAudioEnabled(it) }
-                                        )
-                                        SettingsHairlineDivider(58.dp)
-                                        SettingsSwitchRow(
-                                            icon = Icons.Rounded.AutoAwesome,
-                                            tileColor = Color(0xFFFF2D55),
-                                            title = "Mezcla Automática (AutoMix)",
-                                            subtitle = "Transiciones calculadas al pulso",
-                                            checked = settings.autoMixEnabled,
-                                            tag = "root_switch_automix",
-                                            onCheckedChange = { viewModel.setAutoMixEnabled(it) }
-                                        )
-                                    }
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    SettingsSwitchCard(
+                                        icon = Icons.Rounded.SurroundSound,
+                                        tileColor = Color(0xFF5856D6),
+                                        title = "Dolby Atmos",
+                                        subtitle = "Sonido envolvente y profundidad",
+                                        checked = settings.dolbyAtmosEnabled,
+                                        tag = "root_switch_dolby_atmos",
+                                        modifier = Modifier.settingsCardEntrance(6),
+                                        onCheckedChange = { viewModel.setDolbyAtmosEnabled(it) }
+                                    )
+                                    SettingsSwitchCard(
+                                        icon = Icons.Rounded.SpatialAudio,
+                                        tileColor = Color(0xFF0A84FF),
+                                        title = "Audio Espacial",
+                                        subtitle = "Amplitud sonora 360°",
+                                        checked = settings.spatialAudioEnabled,
+                                        tag = "root_switch_spatial_audio",
+                                        modifier = Modifier.settingsCardEntrance(7),
+                                        onCheckedChange = { viewModel.setSpatialAudioEnabled(it) }
+                                    )
+                                    SettingsSwitchCard(
+                                        icon = Icons.Rounded.AutoAwesome,
+                                        tileColor = Color(0xFFFF2D55),
+                                        title = "Mezcla Automática (AutoMix)",
+                                        subtitle = "Transiciones calculadas al pulso",
+                                        checked = settings.autoMixEnabled,
+                                        tag = "root_switch_automix",
+                                        modifier = Modifier.settingsCardEntrance(8),
+                                        onCheckedChange = { viewModel.setAutoMixEnabled(it) }
+                                    )
                                 }
                                 Spacer(Modifier.height(18.dp))
                             }

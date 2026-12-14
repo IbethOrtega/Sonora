@@ -60,7 +60,10 @@ fun SettingsLyricsPage(
     ) {
         item {
             SettingsSectionTitle("Sincronización de letras")
-            SettingsGroupCard {
+            SettingsGroupCard(
+                modifier = Modifier.settingsCardEntrance(0),
+                accentGlow = accent
+            ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
                         text = if (currentTrack != null) {
@@ -135,7 +138,10 @@ fun SettingsLyricsPage(
         item {
             Spacer(Modifier.height(18.dp))
             SettingsSectionTitle("Proveedores y recarga")
-            SettingsGroupCard {
+            SettingsGroupCard(
+                modifier = Modifier.settingsCardEntrance(1),
+                accentGlow = Color(0xFF32ADE6)
+            ) {
                 SettingsActionRow(
                     icon = Icons.Rounded.Refresh,
                     tileColor = Color(0xFF32ADE6),

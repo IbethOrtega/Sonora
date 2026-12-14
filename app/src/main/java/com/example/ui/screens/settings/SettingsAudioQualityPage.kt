@@ -69,7 +69,10 @@ fun SettingsAudioQualityPage(
     ) {
         item {
             SettingsSectionTitle("Inmersión y mezcla inteligente")
-            SettingsGroupCard {
+            SettingsGroupCard(
+                modifier = Modifier.settingsCardEntrance(0),
+                accentGlow = Color(0xFF5856D6)
+            ) {
                     SettingsSwitchRow(
                         icon = Icons.Rounded.SurroundSound,
                         tileColor = Color(0xFF5856D6),
@@ -224,7 +227,10 @@ fun SettingsAudioQualityPage(
         item {
             Spacer(Modifier.height(18.dp))
             SettingsSectionTitle("Calidad en Wi-Fi y descargas")
-            SettingsGroupCard {
+            SettingsGroupCard(
+                modifier = Modifier.settingsCardEntrance(1),
+                accentGlow = Color(0xFF0A84FF)
+            ) {
                     AudioQuality.entries.forEachIndexed { idx, quality ->
                         SettingsRadioOptionRow(
                             title = quality.label,
@@ -242,7 +248,10 @@ fun SettingsAudioQualityPage(
         item {
             Spacer(Modifier.height(18.dp))
             SettingsSectionTitle("Calidad con datos móviles")
-            SettingsGroupCard {
+            SettingsGroupCard(
+                modifier = Modifier.settingsCardEntrance(2),
+                accentGlow = accent
+            ) {
                     AudioQuality.entries.forEachIndexed { idx, quality ->
                         SettingsRadioOptionRow(
                             title = quality.label,
@@ -260,7 +269,10 @@ fun SettingsAudioQualityPage(
         item {
             Spacer(Modifier.height(18.dp))
             SettingsSectionTitle("Ecualizador y reproducción")
-            SettingsGroupCard {
+            SettingsGroupCard(
+                modifier = Modifier.settingsCardEntrance(3),
+                accentGlow = Color(0xFFFF9500)
+            ) {
                     val route = SonoraPlaybackBridge.activeAudioRoute.collectAsState().value
                     Text(
                         text = "Perfil activo: ${route.label}",

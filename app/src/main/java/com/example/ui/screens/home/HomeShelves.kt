@@ -1,19 +1,29 @@
 package com.example.ui.screens.home
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,16 +37,21 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
@@ -47,6 +62,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -55,18 +71,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.model.BrowseCard
 import com.example.model.HomeShelf
 import com.example.model.Track
+import com.example.ui.components.AnimatedEqualizer
 import com.example.ui.components.BrowseCardItem
 import com.example.ui.components.GlassCard
 import com.example.ui.components.SonoraArtwork
@@ -75,6 +96,7 @@ import com.example.ui.theme.LocalPerformanceMode
 import com.example.ui.theme.LocalSonoraAccent
 import com.example.ui.theme.LocalSonoraPalette
 import kotlinx.coroutines.delay
+import kotlin.math.abs
 
 @Composable
 internal fun SectionTitleHeader(
@@ -82,19 +104,40 @@ internal fun SectionTitleHeader(
     title: String
 ) {
     val palette = LocalSonoraPalette.current
-    Column(modifier = Modifier.padding(horizontal = 18.dp)) {
+    val accent = palette.accentOnSurface
+    Column(
+        modifier = Modifier.padding(horizontal = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
         if (!eyebrow.isNullOrBlank()) {
-            Text(
-                text = eyebrow.uppercase(),
-                style = MaterialTheme.typography.labelSmall,
-                color = palette.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 12.dp, height = 3.dp)
+                        .clip(CircleShape)
+                        .background(accent.copy(alpha = 0.85f))
+                )
+                Text(
+                    text = eyebrow.uppercase(),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.9.sp
+                    ),
+                    color = palette.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
         Text(
             text = title,
-            style = MaterialTheme.typography.headlineMedium,
+            style = MaterialTheme.typography.headlineMedium.copy(
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.3).sp
+            ),
             color = palette.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -114,36 +157,97 @@ internal fun ListenAgainTile(
 ) {
     val palette = LocalSonoraPalette.current
     val haptics = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.96f else 1f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+        label = "listen_again_scale"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (isPlayingCurrent) accent.copy(alpha = 0.75f) else palette.hairline,
+        animationSpec = tween(220),
+        label = "listen_again_border"
+    )
+    val cardShape = RoundedCornerShape(16.dp)
+
     Column(
         modifier = modifier
-            .width(142.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .width(146.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(cardShape)
+            .background(palette.surface.copy(alpha = 0.72f))
+            .border(BorderStroke(if (isPlayingCurrent) 1.dp else 0.65.dp, borderColor), cardShape)
             .combinedClickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
                 onClick = onClick,
                 onLongClick = {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     onMoreClick()
                 }
             )
-            .padding(2.dp)
+            .padding(6.dp)
             .testTag("recent_card_${track.videoId}")
     ) {
-        SonoraArtwork(
-            url = track.artworkUrl,
-            contentDescription = track.title,
-            modifier = Modifier.size(138.dp),
-            cornerRadius = 11.dp
-        )
+        Box(modifier = Modifier.size(134.dp)) {
+            SonoraArtwork(
+                url = track.artworkUrl,
+                contentDescription = track.title,
+                modifier = Modifier.fillMaxSize(),
+                cornerRadius = 12.dp
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            0.45f to Color.Transparent,
+                            1.0f to Color.Black.copy(alpha = 0.56f)
+                        )
+                    )
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(7.dp)
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (isPlayingCurrent) accent.copy(alpha = 0.92f)
+                        else Color.Black.copy(alpha = 0.52f)
+                    )
+                    .border(0.6.dp, Color.White.copy(alpha = 0.30f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                if (isPlayingCurrent) {
+                    AnimatedEqualizer(isPlaying = true, color = Color.White, modifier = Modifier.size(13.dp))
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        }
         Spacer(Modifier.height(7.dp))
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 3.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = track.title,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (isPlayingCurrent) accent else palette.textPrimary,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = if (isPlayingCurrent) palette.accentOnSurface else palette.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -188,6 +292,20 @@ internal fun QuickPicksSection(
 ) {
     val performanceMode = LocalPerformanceMode.current
     val palette = LocalSonoraPalette.current
+    val refreshRotation = if (isRefreshing && !performanceMode) {
+        val transition = rememberInfiniteTransition(label = "quick_picks_refresh")
+        val deg by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 900, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "refresh_spin"
+        )
+        deg
+    } else 0f
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -195,15 +313,32 @@ internal fun QuickPicksSection(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "PARA EMPEZAR RADIO",
-                style = MaterialTheme.typography.labelSmall,
-                color = palette.textSecondary
-            )
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 12.dp, height = 3.dp)
+                        .clip(CircleShape)
+                        .background(palette.accentOnSurface.copy(alpha = 0.85f))
+                )
+                Text(
+                    text = "PARA EMPEZAR RADIO",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.9.sp
+                    ),
+                    color = palette.textSecondary
+                )
+            }
             Text(
                 text = "Selección rápida",
-                style = MaterialTheme.typography.headlineMedium,
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.3).sp
+                ),
                 color = palette.textPrimary
             )
         }
@@ -212,115 +347,175 @@ internal fun QuickPicksSection(
             enabled = !isRefreshing,
             modifier = Modifier
                 .minimumInteractiveComponentSize()
+                .clip(CircleShape)
+                .background(palette.surface.copy(alpha = 0.85f))
+                .border(0.6.dp, palette.hairline, CircleShape)
                 .testTag("home_refresh_suggestions_button")
         ) {
             Icon(
                 imageVector = Icons.Rounded.Refresh,
                 contentDescription = "Actualizar sugerencias",
-                tint = palette.textSecondary
+                tint = if (isRefreshing) palette.accentOnSurface else palette.textSecondary,
+                modifier = Modifier.graphicsLayer { rotationZ = refreshRotation }
             )
         }
     }
 
-    Spacer(Modifier.height(6.dp))
+    Spacer(Modifier.height(8.dp))
     GlassCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 14.dp)
             .testTag("home_suggested_set_card"),
-        shape = RoundedCornerShape(18.dp)
+        shape = RoundedCornerShape(22.dp),
+        borderWidth = 0.7.dp
     ) {
-        Column(modifier = Modifier.padding(vertical = 10.dp)) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    onClick = { onPlayAll(tracks) },
-                    shape = RoundedCornerShape(50),
-                    color = palette.elevated,
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .drawBehind {
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                accent.copy(alpha = if (palette.isDark) 0.11f else 0.06f),
+                                Color.Transparent
+                            ),
+                            center = Offset(size.width * 0.2f, 0f),
+                            radius = size.width * 0.75f
+                        )
+                    )
+                }
+        ) {
+            Column(modifier = Modifier.padding(vertical = 12.dp)) {
+                Row(
                     modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .minimumInteractiveComponentSize()
-                        .testTag("play_suggested_set_button")
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    val radioInteraction = remember { MutableInteractionSource() }
+                    val radioPressed by radioInteraction.collectIsPressedAsState()
+                    val radioScale by animateFloatAsState(
+                        targetValue = if (radioPressed) 0.95f else 1f,
+                        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+                        label = "radio_btn_scale"
+                    )
+                    Surface(
+                        onClick = { onPlayAll(tracks) },
+                        interactionSource = radioInteraction,
+                        shape = RoundedCornerShape(50),
+                        color = palette.elevated,
+                        border = BorderStroke(0.65.dp, palette.hairline),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .minimumInteractiveComponentSize()
+                            .graphicsLayer {
+                                scaleX = radioScale
+                                scaleY = radioScale
+                            }
+                            .testTag("play_suggested_set_button")
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Radio,
-                            contentDescription = null,
-                            tint = palette.accentOnSurface,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = "Iniciar radio (${tracks.size})",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = palette.textPrimary
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Radio,
+                                contentDescription = null,
+                                tint = palette.accentOnSurface,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Iniciar radio (${tracks.size})",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = palette.textPrimary
+                            )
+                        }
+                    }
+
+                    val autoMixInteraction = remember { MutableInteractionSource() }
+                    val autoMixPressed by autoMixInteraction.collectIsPressedAsState()
+                    val autoMixScale by animateFloatAsState(
+                        targetValue = if (autoMixPressed) 0.95f else 1f,
+                        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+                        label = "automix_btn_scale"
+                    )
+                    val autoMixBg by animateColorAsState(
+                        targetValue = if (autoMixEnabled) accent.copy(alpha = 0.24f) else palette.elevated,
+                        animationSpec = tween(220),
+                        label = "automix_btn_bg"
+                    )
+                    val autoMixBorder by animateColorAsState(
+                        targetValue = if (autoMixEnabled) accent.copy(alpha = 0.55f) else palette.hairline,
+                        animationSpec = tween(220),
+                        label = "automix_btn_border"
+                    )
+                    Surface(
+                        onClick = { onPlayAutoMixSet(tracks) },
+                        interactionSource = autoMixInteraction,
+                        shape = RoundedCornerShape(50),
+                        color = autoMixBg,
+                        border = BorderStroke(0.75.dp, autoMixBorder),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .minimumInteractiveComponentSize()
+                            .graphicsLayer {
+                                scaleX = autoMixScale
+                                scaleY = autoMixScale
+                            }
+                            .testTag("home_suggested_automix_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                tint = if (autoMixEnabled) palette.accentOnSurface else palette.textSecondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "AutoMix",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = if (autoMixEnabled) FontWeight.Bold else FontWeight.Medium
+                                ),
+                                color = if (autoMixEnabled) palette.textPrimary else palette.textSecondary
+                            )
+                        }
                     }
                 }
 
-                Surface(
-                    onClick = { onPlayAutoMixSet(tracks) },
-                    shape = RoundedCornerShape(50),
-                    color = if (autoMixEnabled) accent.copy(alpha = 0.22f) else palette.elevated,
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .minimumInteractiveComponentSize()
-                        .testTag("home_suggested_automix_button")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = null,
-                            tint = if (autoMixEnabled) palette.accentOnSurface else palette.textSecondary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = "AutoMix",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (autoMixEnabled) palette.textPrimary else palette.textSecondary
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-            val limitedTracks = remember(tracks) { tracks.take(16) }
-            if (performanceMode) {
-                YtmMultiColumnTrackPager(
-                    tracks = limitedTracks,
-                    activeTrackId = activeTrackId,
-                    isPlaybackPlaying = isPlaybackPlaying,
-                    accent = accent,
-                    onPlayTrack = { track -> onPlayTrack(track, limitedTracks) },
-                    onTrackMore = onTrackMore
-                )
-            } else {
-                AnimatedContent(
-                    targetState = limitedTracks,
-                    transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(220)) },
-                    contentKey = { list -> list.joinToString(",") { it.videoId } },
-                    label = "quick_picks_content"
-                ) { currentTracks ->
+                Spacer(Modifier.height(8.dp))
+                val limitedTracks = remember(tracks) { tracks.take(16) }
+                if (performanceMode) {
                     YtmMultiColumnTrackPager(
-                        tracks = currentTracks,
+                        tracks = limitedTracks,
                         activeTrackId = activeTrackId,
                         isPlaybackPlaying = isPlaybackPlaying,
                         accent = accent,
-                        onPlayTrack = { track -> onPlayTrack(track, currentTracks) },
+                        onPlayTrack = { track -> onPlayTrack(track, limitedTracks) },
                         onTrackMore = onTrackMore
                     )
+                } else {
+                    AnimatedContent(
+                        targetState = limitedTracks,
+                        transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(220)) },
+                        contentKey = { list -> list.joinToString(",") { it.videoId } },
+                        label = "quick_picks_content"
+                    ) { currentTracks ->
+                        YtmMultiColumnTrackPager(
+                            tracks = currentTracks,
+                            activeTrackId = activeTrackId,
+                            isPlaybackPlaying = isPlaybackPlaying,
+                            accent = accent,
+                            onPlayTrack = { track -> onPlayTrack(track, currentTracks) },
+                            onTrackMore = onTrackMore
+                        )
+                    }
                 }
             }
         }
@@ -377,7 +572,7 @@ internal fun YtmMultiColumnTrackPager(
                     }
                 }
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.Center,
@@ -385,12 +580,22 @@ internal fun YtmMultiColumnTrackPager(
             ) {
                 repeat(pages.size) { idx ->
                     val selected = pagerState.currentPage == idx
+                    val pillWidth by animateDpAsState(
+                        targetValue = if (selected) 18.dp else 6.dp,
+                        animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium),
+                        label = "pager_dot_width"
+                    )
+                    val dotColor by animateColorAsState(
+                        targetValue = if (selected) accent else palette.controlFill,
+                        animationSpec = tween(200),
+                        label = "pager_dot_color"
+                    )
                     Box(
                         modifier = Modifier
                             .padding(horizontal = 3.dp)
-                            .size(width = if (selected) 14.dp else 6.dp, height = 6.dp)
+                            .size(width = pillWidth, height = 6.dp)
                             .clip(CircleShape)
-                            .background(if (selected) accent else palette.controlFill)
+                            .background(dotColor)
                     )
                 }
             }
@@ -419,21 +624,37 @@ internal fun MixesParaTiShelf(
         ) {
             items(shelf.tracks, key = { "artist_mix_${it.videoId}" }, contentType = { "artist_mix" }) { track ->
                 val artistLabel = track.artist.substringBefore(",").trim().ifBlank { track.title }
+                val interactionSource = remember { MutableInteractionSource() }
+                val pressed by interactionSource.collectIsPressedAsState()
+                val scale by animateFloatAsState(
+                    targetValue = if (pressed) 0.965f else 1f,
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+                    label = "mix_card_scale"
+                )
+                val shape = RoundedCornerShape(18.dp)
                 Column(
                     modifier = Modifier
-                        .width(146.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .width(152.dp)
+                        .graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
+                        }
+                        .clip(shape)
+                        .background(palette.surface.copy(alpha = 0.72f))
+                        .border(BorderStroke(0.65.dp, palette.hairline), shape)
                         .combinedClickable(
+                            interactionSource = interactionSource,
+                            indication = LocalIndication.current,
                             onClick = { onPlayMix(track) },
                             onLongClick = {
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                 onTrackMore(track)
                             }
                         )
-                        .padding(2.dp)
+                        .padding(6.dp)
                         .testTag("home_mix_card_${track.videoId}")
                 ) {
-                    Box(modifier = Modifier.size(142.dp)) {
+                    Box(modifier = Modifier.size(140.dp)) {
                         SonoraArtwork(
                             url = track.artworkUrl,
                             contentDescription = "Mix de $artistLabel",
@@ -446,10 +667,8 @@ internal fun MixesParaTiShelf(
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(
                                     Brush.verticalGradient(
-                                        colors = listOf(
-                                            Color.Transparent,
-                                            Color.Black.copy(alpha = 0.72f)
-                                        )
+                                        0.2f to Color.Transparent,
+                                        1.0f to Color.Black.copy(alpha = 0.76f)
                                     )
                                 )
                         )
@@ -457,7 +676,7 @@ internal fun MixesParaTiShelf(
                             onClick = { onTrackMore(track) },
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
-                                .padding(4.dp)
+                                .padding(2.dp)
                                 .minimumInteractiveComponentSize()
                                 .testTag("home_mix_card_more_${track.videoId}")
                         ) {
@@ -468,34 +687,63 @@ internal fun MixesParaTiShelf(
                                 modifier = Modifier.size(18.dp)
                             )
                         }
-                        Box(
+                        Row(
                             modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .padding(10.dp)
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .padding(8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "MIX",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = Color.Black.copy(alpha = 0.48f),
+                                border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.28f))
+                            ) {
+                                Text(
+                                    text = "MIX",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.7.sp
+                                    ),
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.22f))
+                                    .border(0.6.dp, Color.White.copy(alpha = 0.35f), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PlayArrow,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         }
                     }
                     Spacer(Modifier.height(7.dp))
-                    Text(
-                        text = "Mix de $artistLabel",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = palette.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "Radio personalizada",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Column(modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)) {
+                        Text(
+                            text = "Mix de $artistLabel",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = palette.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Radio personalizada",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
@@ -510,6 +758,10 @@ internal fun ParaTiCarousel(
     onPlayAutoMixSet: (List<Track>) -> Unit,
     onOpenCard: (BrowseCard) -> Unit
 ) {
+    val performanceMode = LocalPerformanceMode.current
+    val carouselState = rememberLazyListState()
+    val hasSuggested = suggestedSongSet.isNotEmpty()
+
     Column {
         SectionTitleHeader(
             eyebrow = "CURADO PARA HOY",
@@ -517,32 +769,66 @@ internal fun ParaTiCarousel(
         )
         Spacer(Modifier.height(10.dp))
         LazyRow(
+            state = carouselState,
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier.testTag("home_hero_carousel")
         ) {
-            if (suggestedSongSet.isNotEmpty()) {
+            if (hasSuggested) {
                 item(key = "hero_mix_set", contentType = "hero_mix_card") {
                     val lead = suggestedSongSet.first()
+                    val scrollScale by heroFocusScale(carouselState, 0, performanceMode)
                     ParaTiHeroArtCard(
                         artworkUrl = lead.artworkUrl,
                         eyebrow = "MIX DEL DÍA",
                         title = lead.title,
                         subtitle = "${suggestedSongSet.size} temas • Fundido listo",
                         eyebrowColor = accent,
+                        focusFactor = scrollScale,
                         onClick = { onPlayAutoMixSet(suggestedSongSet) }
                     )
                 }
             }
-            items(heroCards, key = { "hero_card_${it.id}" }, contentType = { "hero_card" }) { card ->
+            itemsIndexed(
+                items = heroCards,
+                key = { _, card -> "hero_card_${card.id}" },
+                contentType = { _, _ -> "hero_card" }
+            ) { idx, card ->
+                val listIndex = if (hasSuggested) idx + 1 else idx
+                val scrollScale by heroFocusScale(carouselState, listIndex, performanceMode)
                 ParaTiHeroArtCard(
                     artworkUrl = card.artworkUrl,
                     eyebrow = "DESTACADO",
                     title = card.title,
                     subtitle = card.subtitle,
-                    eyebrowColor = Color.White.copy(alpha = 0.78f),
+                    eyebrowColor = Color.White.copy(alpha = 0.88f),
+                    focusFactor = scrollScale,
                     onClick = { onOpenCard(card) }
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun heroFocusScale(
+    listState: LazyListState,
+    index: Int,
+    performanceMode: Boolean
+) = remember(listState, index, performanceMode) {
+    derivedStateOf {
+        if (performanceMode) {
+            1f
+        } else {
+            val layoutInfo = listState.layoutInfo
+            val itemInfo = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+            if (itemInfo == null || layoutInfo.viewportSize.width == 0) {
+                1f
+            } else {
+                val viewportCenter = layoutInfo.viewportStartOffset + layoutInfo.viewportSize.width / 2f
+                val itemCenter = itemInfo.offset + itemInfo.size / 2f
+                val dist = abs(viewportCenter - itemCenter) / (layoutInfo.viewportSize.width * 0.72f)
+                (1f - dist.coerceIn(0f, 1f) * 0.05f).coerceIn(0.95f, 1f)
             }
         }
     }
@@ -555,59 +841,116 @@ private fun ParaTiHeroArtCard(
     title: String,
     subtitle: String,
     eyebrowColor: Color,
+    focusFactor: Float = 1f,
     onClick: () -> Unit
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.965f else 1f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+        label = "hero_card_scale"
+    )
+    val shape = RoundedCornerShape(24.dp)
     Box(
         modifier = Modifier
-            .width(236.dp)
-            .height(276.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick)
+            .width(246.dp)
+            .height(286.dp)
+            .graphicsLayer {
+                val totalScale = pressScale * focusFactor
+                scaleX = totalScale
+                scaleY = totalScale
+                alpha = 0.85f + ((focusFactor - 0.95f) / 0.05f) * 0.15f
+            }
+            .clip(shape)
+            .border(BorderStroke(0.85.dp, Color.White.copy(alpha = 0.22f)), shape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick
+            )
     ) {
         SonoraArtwork(
             url = artworkUrl,
             contentDescription = title,
             modifier = Modifier.fillMaxSize(),
-            cornerRadius = 20.dp
+            cornerRadius = 24.dp
         )
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0.0f to Color.Transparent,
-                        0.45f to Color.Black.copy(alpha = 0.16f),
-                        1.0f to Color.Black.copy(alpha = 0.86f)
+                        0.0f to Color.Black.copy(alpha = 0.18f),
+                        0.45f to Color.Black.copy(alpha = 0.14f),
+                        1.0f to Color.Black.copy(alpha = 0.88f)
                     )
                 )
         )
-        Column(
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = Color.Black.copy(alpha = 0.44f),
+            border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.25f)),
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(14.dp)
+        ) {
+            Text(
+                text = eyebrow,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp
+                ),
+                color = eyebrowColor,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+            )
+        }
+        Row(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
-                text = eyebrow,
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                color = eyebrowColor,
-                maxLines = 1
-            )
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                color = Color.White,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (subtitle.isNotBlank()) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
                 Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.78f),
-                    maxLines = 1,
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                        lineHeight = 24.sp
+                    ),
+                    color = Color.White,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
+                )
+                if (subtitle.isNotBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.80f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.22f))
+                    .border(0.75.dp, Color.White.copy(alpha = 0.40f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PlayArrow,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp)
                 )
             }
         }
@@ -640,7 +983,8 @@ internal fun YtmShelfBlock(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp),
-                shape = RoundedCornerShape(20.dp)
+                shape = RoundedCornerShape(22.dp),
+                borderWidth = 0.65.dp
             ) {
                 val limitedTracks = remember(shelf.tracks) { shelf.tracks.take(16) }
                 if (performanceMode) {
@@ -736,38 +1080,96 @@ internal fun SpotifyImportHomeBanner(
     onOpenSpotifyImport: () -> Unit
 ) {
     val palette = LocalSonoraPalette.current
-    GlassCard(
+    val spotifyGreen = Color(0xFF1DB954)
+    val greenTop = remember { lerp(spotifyGreen, Color.White, 0.22f) }
+    val greenBottom = remember { lerp(spotifyGreen, Color.Black, 0.22f) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.975f else 1f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+        label = "spotify_banner_scale"
+    )
+    val shape = RoundedCornerShape(22.dp)
+
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 14.dp, vertical = 4.dp)
             .heightIn(min = 48.dp)
-            .testTag("home_spotify_import_banner"),
-        shape = RoundedCornerShape(18.dp),
-        onClick = onOpenSpotifyImport
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(shape)
+            .background(palette.surface)
+            .drawBehind {
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            spotifyGreen.copy(alpha = if (palette.isDark) 0.16f else 0.10f),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.14f, size.height * 0.5f),
+                        radius = size.width * 0.7f
+                    )
+                )
+            }
+            .border(BorderStroke(0.7.dp, palette.hairline), shape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onOpenSpotifyImport
+            )
+            .testTag("home_spotify_import_banner")
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 15.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = Icons.Rounded.LibraryAdd,
-                contentDescription = null,
-                tint = Color(0xFF1DB954),
-                modifier = Modifier.size(24.dp)
-            )
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Brush.linearGradient(listOf(greenTop, spotifyGreen, greenBottom)))
+                    .border(0.6.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.LibraryAdd,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(21.dp)
+                )
+            }
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "Importar playlists de Spotify",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = palette.textPrimary
                 )
                 Text(
                     text = "Trae tus playlists con un enlace y escúchalas sin anuncios",
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.textSecondary
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(palette.controlFill.copy(alpha = 0.65f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = "Abrir importador de Spotify",
+                    tint = palette.textSecondary,
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
